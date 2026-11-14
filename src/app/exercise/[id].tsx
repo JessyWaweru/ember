@@ -7,10 +7,10 @@ import { RankHistoryChart } from '@/components/rank-history-chart';
 import { Bar, Button, Card, Loading, Row, Screen, SectionHeader, Txt } from '@/components/ui';
 import { C, Space } from '@/constants/theme';
 import { KIND_LABEL } from '@/lib/catalog';
-import { useDeleteWorkout, useProfile } from '@/lib/data';
+import { useDeleteWorkout } from '@/lib/data';
 import { prettyDay } from '@/lib/dates';
 import { rankHistory, TIERS, type SessionRank } from '@/lib/tiers';
-import { useRankedExercises } from '@/lib/use-ranks';
+import { useBodyweight, useRankedExercises } from '@/lib/use-ranks';
 import { describeWorkout } from '@/lib/workout-format';
 import { sound } from '@/lib/sound';
 
@@ -18,7 +18,7 @@ export default function ExerciseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { ranked, isPending } = useRankedExercises();
   const del = useDeleteWorkout();
-  const bodyweight = useProfile().data?.weight_kg ?? null;
+  const bodyweight = useBodyweight();
   const item = ranked.find((r) => r.exercise.id === id);
 
   if (isPending) return <Loading />;

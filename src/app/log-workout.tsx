@@ -13,7 +13,7 @@ import { todayKey } from '@/lib/dates';
 import { estimateBurn, estimateRepBurn } from '@/lib/nutrition';
 import { rankExercise, type Rank } from '@/lib/tiers';
 import type { ExerciseKind, SetPart, WorkoutLog, WorkoutSet } from '@/lib/types';
-import { useRankedExercises } from '@/lib/use-ranks';
+import { useBodyweight, useRankedExercises } from '@/lib/use-ranks';
 import { KNEE_FACTOR, nextEasier, partLabel, standardReps, variantById, variantsFor, type Variant } from '@/lib/variants';
 import { sound } from '@/lib/sound';
 
@@ -28,6 +28,7 @@ const numStr = (n: number | null) => (n ? String(n) : '');
 export default function LogWorkout() {
   const params = useLocalSearchParams<{ exerciseId?: string; date?: string; id?: string }>();
   const profile = useProfile().data;
+  const bodyweight = useBodyweight();
   const { ranked } = useRankedExercises();
   const workouts = useWorkouts();
   const existing = workouts.data?.find((w) => w.id === params.id);
@@ -124,7 +125,7 @@ export default function LogWorkout() {
 
     const before = current.rank;
     const others = current.logs.filter((w) => w.id !== existing?.id);
-    const after = rankExercise(current.exercise, [...others, { ...log, id: existing?.id ?? 'new', created_at: '' } as WorkoutLog], profile?.weight_kg ?? null);
+    const after = rankExercise(current.exercise, [...others, { ...log, id: existing?.id ?? 'new', created_at: '' } as WorkoutLog], bodyweight);
     const firstEver = !existing && current.logs.length === 0;
     if (after.score > before.score || firstEver) {
       if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

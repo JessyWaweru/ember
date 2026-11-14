@@ -7,6 +7,7 @@ import { dayStatus, habitStats, isScheduled, logsByDate } from '@/lib/habits';
 import { goalFor, rolledCarry } from '@/lib/nutrition';
 import { overallRank, rankExercise } from '@/lib/tiers';
 import { useHabitData } from '@/lib/use-habit-data';
+import { useBodyweight } from '@/lib/use-ranks';
 
 import CaloriesWidget from './CaloriesWidget';
 import ExerciseWidget from './ExerciseWidget';
@@ -40,6 +41,7 @@ function push<P extends object>(widget: AnyWidget<P>, props: P, atMidnight: P) {
 export function useWidgetSync() {
   const today = todayKey();
   const profile = useProfile().data;
+  const bodyweight = useBodyweight();
   const meals = useMeals(today).data;
   const dailyEaten = useDailyCalories(addDays(today, -400)).data;
   const workouts = useWorkouts().data;
@@ -79,7 +81,7 @@ export function useWidgetSync() {
     const ranked = exercises
       .map((ex) => ({ ex, logs: workouts.filter((w) => w.exercise_id === ex.id) }))
       .filter((r) => r.logs.length > 0)
-      .map((r) => ({ ex: r.ex, rank: rankExercise(r.ex, r.logs, profile.weight_kg) }));
+      .map((r) => ({ ex: r.ex, rank: rankExercise(r.ex, r.logs, bodyweight) }));
     const overall = overallRank(ranked.map((r) => r.rank));
     const top = [...ranked].sort((a, b) => b.rank.score - a.rank.score)[0];
     const weekStart = addDays(today, -fromDateKey(today).getDay());
@@ -98,7 +100,7 @@ export function useWidgetSync() {
       { ...base, burnedToday, sessionsToday: workouts.filter((w) => w.log_date === today).length },
       { ...base, sessionsThisWeek: fromDateKey(addDays(today, 1)).getDay() === 0 ? 0 : base.sessionsThisWeek }
     );
-  }, [profile, workouts, exercises, burnedToday, today]);
+  }, [profile, workouts, exercises, burnedToday, today, bodyweight]);
 
   useEffect(() => {
     if (!habits || !habitLogs) return;

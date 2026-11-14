@@ -67,15 +67,58 @@ const DURATION: Rule[] = [
 
 export const epley1RM = (weight: number, reps: number) => (reps <= 1 ? weight : weight * (1 + reps / 30));
 
-// Heavier athletes move more load per rep, so their reps count for more. Strength grows roughly with
-// bodyweight^(2/3) (the allometric scaling behind lifting formulas like Wilks), so reps are scaled the same way:
-// 15 push-ups at 110 kg count as 19.4, edging out 22 at 60 kg (19.0).
-const bodyweightScale = (bodyweightKg: number) => (bodyweightKg / 75) ** (2 / 3);
+/** Your bodyweight now, and on any given day (from your weight log). */
+export type Bodyweight = { current: number | null; on?: (date: string) => number | null };
+
+/** Weight on a date: the last weigh-in on or before it, else the first one after. Null with no weigh-ins. */
+export function weightOnFrom(weights: { log_date: string; weight_kg: number }[]): (date: string) => number | null {
+  const sorted = [...weights].sort((a, b) => a.log_date.localeCompare(b.log_date));
+  return (date) => {
+    if (!sorted.length) return null;
+    let found = sorted[0].weight_kg;
+    for (const w of sorted) {
+      if (w.log_date > date) break;
+      found = w.weight_kg;
+    }
+    return found;
+  };
+}
+
+const REF_KG = 75;
+
+// Bodyweight reps are ranked as what a 75 kg athlete of the same relative strength would manage.
+// A push-up lifts a fixed share of your bodyweight, so a set implies a 1-rep max (Epley); that strength is
+// scaled to 75 kg by bodyweight^(2/3) (the allometric scaling behind formulas like Wilks), then turned
+// back into reps at a 75 kg body's load. The load share cancels out, leaving:
+//   reps at 75 kg = 30 × ((bw / 75)^(1/3) × (1 + reps / 30) − 1)
+// e.g. 10 push-ups at 130 kg ≈ 18 at 75 kg. Epley drifts past ~20 reps, so reps beyond that count at the
+// curve's slope there instead.
+const EPLEY_CAP = 20;
+
+/** A set of `reps` (standard reps) at `bw` kg, as reps for a 75 kg athlete. */
+function repsAt75(reps: number, bw: number) {
+  const k = (bw / REF_KG) ** (1 / 3);
+  const r = Math.min(reps, EPLEY_CAP);
+  const v = 30 * (k * (1 + r / 30) - 1) + Math.max(0, reps - EPLEY_CAP) * k;
+  // Rounded so 10 reps at 75 kg is exactly 10, not 9.999… (which would miss a threshold).
+  return Math.max(0, Math.round(v * 1e6) / 1e6);
+}
+
+/** Inverse of repsAt75: the reps at `bw` kg that score `v`. */
+function repsFrom75(v: number, bw: number) {
+  const k = (bw / REF_KG) ** (1 / 3);
+  const atCap = 30 * (k * (1 + EPLEY_CAP / 30) - 1);
+  if (v > atCap) return EPLEY_CAP + (v - atCap) / k;
+  return Math.max(0, 30 * ((v / 30 + 1) / k - 1));
+}
 
 type Metric = {
   value: number;
   thresholds: number[];
-  format: (v: number) => string;
+  /** The best performance, as you'd read it (e.g. "9 reps"). */
+  current: string;
+  /** What reaching score `v` takes for you today (e.g. "10 reps"). */
+  target: (v: number) => string;
   label: string;
   /** How the shown number was worked out, when it isn't simply what was logged. */
   note?: string;
@@ -99,47 +142,63 @@ function standardRepsNote(s: WorkoutSet, shown: number): string | undefined {
   return `From ${sum} = ${num(total)}${rounded}. Variations count by how hard they are vs a standard rep.`;
 }
 
-function metricFor(exercise: Exercise, logs: WorkoutLog[], bodyweightKg: number): Metric {
+/** The highest-scoring set across logs, scored at the bodyweight on the day it was done. */
+function bestSet(logs: WorkoutLog[], bwOn: (date: string) => number, score: (s: WorkoutSet, bw: number) => number) {
+  let best: { set: WorkoutSet; value: number } | undefined;
+  for (const l of logs) {
+    const bw = bwOn(l.log_date);
+    for (const set of l.sets) {
+      const value = score(set, bw);
+      if (!best || value > best.value) best = { set, value };
+    }
+  }
+  return best;
+}
+
+function metricFor(exercise: Exercise, logs: WorkoutLog[], bodyweight: Bodyweight): Metric {
+  const now = bodyweight.current || REF_KG;
+  const bwOn = (date: string) => bodyweight.on?.(date) || now;
   if (exercise.kind === 'strength') {
-    const best = Math.max(
-      0,
-      ...logs.flatMap((l) => l.sets.map((s) => epley1RM(s.weight ?? 0, s.reps)))
-    );
+    const best = bestSet(logs, bwOn, (s, bw) => epley1RM(s.weight ?? 0, s.reps) / bw);
     return {
-      value: best / bodyweightKg,
+      value: best?.value ?? 0,
       thresholds: STRENGTH.find((r) => r.match.test(exercise.name))!.thresholds,
-      format: (v) => `${(v * bodyweightKg).toFixed(0)} kg`,
+      current: `${best ? epley1RM(best.set.weight ?? 0, best.set.reps).toFixed(0) : 0} kg`,
+      target: (v) => `${Math.ceil(v * now - 1e-9)} kg`,
       label: 'Est. 1RM',
     };
   }
   if (exercise.kind === 'bodyweight') {
     // Variations count by difficulty (a knee rep is half a standard one), so mixed sets rank fairly.
-    const sets = logs.flatMap((l) => l.sets);
-    const bestSet = sets.reduce<WorkoutSet | undefined>((a, s) => (!a || standardReps(s) > standardReps(a) ? s : a), undefined);
-    const best = bestSet ? standardReps(bestSet) : 0;
-    const scale = bodyweightScale(bodyweightKg);
+    const best = bestSet(logs, bwOn, (s, bw) => repsAt75(standardReps(s), bw));
+    const reps = best ? standardReps(best.set) : 0;
     return {
-      note: bestSet && variantsFor(exercise) ? standardRepsNote(bestSet, Math.round(best)) : undefined,
-      value: best * scale,
+      note: best && variantsFor(exercise) ? standardRepsNote(best.set, Math.round(reps)) : undefined,
+      value: best?.value ?? 0,
       thresholds: BODYWEIGHT.find((r) => r.match.test(exercise.name))!.thresholds,
-      // Shown in your own reps at your current bodyweight.
-      format: (v) => `${Math.round(v / scale)} reps`,
+      current: `${Math.round(reps)} reps`,
+      // In your own reps at today's bodyweight, rounded up so the number actually gets you there.
+      target: (v) => `${Math.ceil(repsFrom75(v, now) - 1e-9)} reps`,
       label: variantsFor(exercise) ? 'Best set (in standard reps)' : 'Best set',
     };
   }
   const distanceRule = DISTANCE.find((r) => r.match.test(exercise.name));
   if (distanceRule) {
+    const value = Math.max(0, ...logs.map((l) => l.distance_km ?? 0));
     return {
-      value: Math.max(0, ...logs.map((l) => l.distance_km ?? 0)),
+      value,
       thresholds: distanceRule.thresholds,
-      format: (v) => `${v.toFixed(1)} km`,
+      current: `${value.toFixed(1)} km`,
+      target: (v) => `${v.toFixed(1)} km`,
       label: 'Longest distance',
     };
   }
+  const value = Math.max(0, ...logs.map((l) => l.duration_min ?? 0));
   return {
-    value: Math.max(0, ...logs.map((l) => l.duration_min ?? 0)),
+    value,
     thresholds: DURATION.find((r) => r.match.test(exercise.name))!.thresholds,
-    format: (v) => `${Math.round(v)} min`,
+    current: `${Math.round(value)} min`,
+    target: (v) => `${Math.ceil(v - 1e-9)} min`,
     label: 'Longest session',
   };
 }
@@ -163,8 +222,8 @@ export type Rank = {
   next: string | null;
 };
 
-export function rankExercise(exercise: Exercise, logs: WorkoutLog[], bodyweightKg: number | null): Rank {
-  const m = metricFor(exercise, logs, bodyweightKg || 75);
+export function rankExercise(exercise: Exercise, logs: WorkoutLog[], bodyweight: Bodyweight): Rank {
+  const m = metricFor(exercise, logs, bodyweight);
   const starts = [0, ...m.thresholds];
   let tierIndex = 0;
   while (tierIndex < starts.length - 1 && m.value >= starts[tierIndex + 1]) tierIndex++;
@@ -173,7 +232,7 @@ export function rankExercise(exercise: Exercise, logs: WorkoutLog[], bodyweightK
   if (tierIndex === TIERS.length - 1) {
     return {
       tierIndex, tier, division: null, title: tier.name, progress: 1, score: tierIndex, value: m.value,
-      metricLabel: m.label, current: m.format(m.value), note: m.note, next: null,
+      metricLabel: m.label, current: m.current, note: m.note, next: null,
     };
   }
 
@@ -192,21 +251,21 @@ export function rankExercise(exercise: Exercise, logs: WorkoutLog[], bodyweightK
     score: tierIndex + divIndex / 3,
     value: m.value,
     metricLabel: m.label,
-    current: m.format(m.value),
+    current: m.current,
     note: m.note,
-    next: m.format(divEnd),
+    next: m.target(divEnd),
   };
 }
 
 export type SessionRank = { log: WorkoutLog; /** what this session alone earns */ own: Rank; /** your rank after it */ best: Rank };
 
 /** Each session oldest → newest, with its own rank and your best rank up to that point. */
-export function rankHistory(exercise: Exercise, logs: WorkoutLog[], bodyweightKg: number | null): SessionRank[] {
+export function rankHistory(exercise: Exercise, logs: WorkoutLog[], bodyweight: Bodyweight): SessionRank[] {
   const chrono = [...logs].sort((a, b) => a.log_date.localeCompare(b.log_date) || a.created_at.localeCompare(b.created_at));
   return chrono.map((log, i) => ({
     log,
-    own: rankExercise(exercise, [log], bodyweightKg),
-    best: rankExercise(exercise, chrono.slice(0, i + 1), bodyweightKg),
+    own: rankExercise(exercise, [log], bodyweight),
+    best: rankExercise(exercise, chrono.slice(0, i + 1), bodyweight),
   }));
 }
 
