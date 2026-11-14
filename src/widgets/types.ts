@@ -20,7 +20,7 @@ export type ExerciseWidgetProps = {
   rankTitle: string;
   rankColor: string;
   rankEmoji: string;
-  /** e.g. "Bench Press · Gold II" */
+  /** e.g. "Bench Press · Gold 2/3" */
   topExercise: string;
 };
 
