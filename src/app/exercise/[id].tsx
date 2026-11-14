@@ -48,6 +48,9 @@ export default function ExerciseDetail() {
           <Txt color={C.textDim}>{rank.metricLabel}</Txt>
           <Txt style={{ fontWeight: '700' }}>{rank.current}</Txt>
         </Row>
+        {logs.length > 0 && rank.note && (
+          <Txt variant="caption" color={C.textDim} style={{ marginTop: -Space.xs }}>{rank.note}</Txt>
+        )}
         <Bar progress={logs.length ? rank.progress : 0} color={rank.tier.color} />
         <Txt variant="caption" color={C.textDim}>
           {rank.next ? `Reach ${rank.next} for the next division` : 'Top of the ladder. Legendary.'}

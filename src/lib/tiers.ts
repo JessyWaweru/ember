@@ -1,5 +1,5 @@
-import type { Exercise, WorkoutLog } from './types';
-import { standardReps, variantsFor } from './variants';
+import type { Exercise, WorkoutLog, WorkoutSet } from './types';
+import { partFactor, partLabel, setParts, standardReps, variantsFor } from './variants';
 
 // Liftoff-style ranks: every exercise is ranked on its own, based on your best
 // performance. Each tier (except the last) is split into three divisions: III → II → I.
@@ -72,7 +72,32 @@ export const epley1RM = (weight: number, reps: number) => (reps <= 1 ? weight : 
 // 15 push-ups at 110 kg count as 19.4, edging out 22 at 60 kg (19.0).
 const bodyweightScale = (bodyweightKg: number) => (bodyweightKg / 75) ** (2 / 3);
 
-type Metric = { value: number; thresholds: number[]; format: (v: number) => string; label: string };
+type Metric = {
+  value: number;
+  thresholds: number[];
+  format: (v: number) => string;
+  label: string;
+  /** How the shown number was worked out, when it isn't simply what was logged. */
+  note?: string;
+};
+
+const num = (n: number) => String(+n.toFixed(2));
+
+/** e.g. "6 + 5 knee × 0.5 = 8.5, rounded to 9", or undefined when every rep counted as one. */
+function standardRepsNote(s: WorkoutSet, shown: number): string | undefined {
+  const parts = setParts(s);
+  if (parts.every((p) => partFactor(p) === 1)) return undefined;
+  const sum = parts
+    .map((p) => {
+      const label = partLabel(p);
+      const reps = label === 'standard' ? String(p.reps) : `${p.reps} ${label}`;
+      return partFactor(p) === 1 ? reps : `${reps} × ${num(partFactor(p))}`;
+    })
+    .join(' + ');
+  const total = standardReps(s);
+  const rounded = shown !== +total.toFixed(2) ? `, rounded to ${shown}` : '';
+  return `From ${sum} = ${num(total)}${rounded}. Variations count by how hard they are vs a standard rep.`;
+}
 
 function metricFor(exercise: Exercise, logs: WorkoutLog[], bodyweightKg: number): Metric {
   if (exercise.kind === 'strength') {
@@ -89,9 +114,12 @@ function metricFor(exercise: Exercise, logs: WorkoutLog[], bodyweightKg: number)
   }
   if (exercise.kind === 'bodyweight') {
     // Variations count by difficulty (a knee rep is half a standard one), so mixed sets rank fairly.
-    const best = Math.max(0, ...logs.flatMap((l) => l.sets.map(standardReps)));
+    const sets = logs.flatMap((l) => l.sets);
+    const bestSet = sets.reduce<WorkoutSet | undefined>((a, s) => (!a || standardReps(s) > standardReps(a) ? s : a), undefined);
+    const best = bestSet ? standardReps(bestSet) : 0;
     const scale = bodyweightScale(bodyweightKg);
     return {
+      note: bestSet && variantsFor(exercise) ? standardRepsNote(bestSet, Math.round(best)) : undefined,
       value: best * scale,
       thresholds: BODYWEIGHT.find((r) => r.match.test(exercise.name))!.thresholds,
       // Shown in your own reps at your current bodyweight.
@@ -130,6 +158,8 @@ export type Rank = {
   value: number;
   metricLabel: string;
   current: string;
+  /** How `current` was worked out, when it isn't simply what was logged. */
+  note?: string;
   next: string | null;
 };
 
@@ -143,7 +173,7 @@ export function rankExercise(exercise: Exercise, logs: WorkoutLog[], bodyweightK
   if (tierIndex === TIERS.length - 1) {
     return {
       tierIndex, tier, division: null, title: tier.name, progress: 1, score: tierIndex, value: m.value,
-      metricLabel: m.label, current: m.format(m.value), next: null,
+      metricLabel: m.label, current: m.format(m.value), note: m.note, next: null,
     };
   }
 
@@ -163,6 +193,7 @@ export function rankExercise(exercise: Exercise, logs: WorkoutLog[], bodyweightK
     value: m.value,
     metricLabel: m.label,
     current: m.format(m.value),
+    note: m.note,
     next: m.format(divEnd),
   };
 }
