@@ -72,7 +72,14 @@ export const epley1RM = (weight: number, reps: number) => (reps <= 1 ? weight : 
 // 15 push-ups at 110 kg count as 19.4, edging out 22 at 60 kg (19.0).
 const bodyweightScale = (bodyweightKg: number) => (bodyweightKg / 75) ** (2 / 3);
 
-type Metric = { value: number; thresholds: number[]; format: (v: number) => string; label: string };
+type Metric = {
+  value: number;
+  thresholds: number[];
+  format: (v: number) => string;
+  /** For the next-division target, if it should read differently from the current value. */
+  formatNext?: (v: number) => string;
+  label: string;
+};
 
 function metricFor(exercise: Exercise, logs: WorkoutLog[], bodyweightKg: number): Metric {
   if (exercise.kind === 'strength') {
@@ -94,8 +101,11 @@ function metricFor(exercise: Exercise, logs: WorkoutLog[], bodyweightKg: number)
     return {
       value: best * scale,
       thresholds: BODYWEIGHT.find((r) => r.match.test(exercise.name))!.thresholds,
-      // Shown in your own reps at your current bodyweight.
-      format: (v) => `${Math.round(v / scale)} reps`,
+      // Shown in your own reps at your current bodyweight. Knee reps count half, so a best set can be 8.5;
+      // show it exactly rather than rounding up to a set you never did.
+      format: (v) => `${+(v / scale).toFixed(1)} reps`,
+      // The target is the whole number of reps that gets you there.
+      formatNext: (v) => `${Math.ceil(v / scale - 1e-9)} reps`,
       label: variantsFor(exercise) ? 'Best set (in standard reps)' : 'Best set',
     };
   }
@@ -163,7 +173,7 @@ export function rankExercise(exercise: Exercise, logs: WorkoutLog[], bodyweightK
     value: m.value,
     metricLabel: m.label,
     current: m.format(m.value),
-    next: m.format(divEnd),
+    next: (m.formatNext ?? m.format)(divEnd),
   };
 }
 
