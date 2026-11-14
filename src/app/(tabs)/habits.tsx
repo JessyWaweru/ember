@@ -8,7 +8,7 @@ import { PauseBanner } from '@/components/pause-banner';
 import { Button, Empty, IconButton, PageHeader, Ring, Row, Screen, Txt } from '@/components/ui';
 import { C, Space } from '@/constants/theme';
 import { addDays, fromDateKey, prettyDay, todayKey, WEEKDAY_LETTERS, weekday } from '@/lib/dates';
-import { currentPauses, dayStatus, logsByDate, perfectDayStreak, SECTIONS } from '@/lib/habits';
+import { currentPauses, dayCredit, dayStatus, logsByDate, perfectDayStreak, SECTIONS } from '@/lib/habits';
 import { useHabitData } from '@/lib/use-habit-data';
 
 export default function Habits() {
@@ -19,10 +19,16 @@ export default function Habits() {
   const maps = useMemo(() => new Map(habits.map((h) => [h.id, logsByDate(h.id, logs)])), [habits, logs]);
   const perfect = useMemo(() => perfectDayStreak(habits, logs), [habits, logs]);
 
-  /** Fraction of the day's relevant habits that are done. */
+  /** Share of the day's habits done; a habit part-way to its count (1 of 2) adds part of one. */
   const progressOn = (d: string) => {
-    const states = habits.map((h) => dayStatus(h, maps.get(h.id)?.get(d), d)).filter((s) => s !== 'off' && s !== 'skipped');
-    return states.length ? states.filter((s) => s === 'done').length / states.length : 0;
+    const credits = habits
+      .map((h) => {
+        const log = maps.get(h.id)?.get(d);
+        const s = dayStatus(h, log, d);
+        return s === 'off' || s === 'skipped' ? null : dayCredit(h, log, s);
+      })
+      .filter((c): c is number => c !== null);
+    return credits.length ? credits.reduce((a, b) => a + b, 0) / credits.length : 0;
   };
 
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
@@ -31,6 +37,9 @@ export default function Habits() {
     .filter(({ h, s }) => s !== 'off' || h.days.includes(weekday(date)));
   const doneCount = todays.filter((x) => x.s === 'done').length;
   const countable = todays.filter((x) => x.s !== 'skipped').length;
+  const dayPct = countable
+    ? todays.filter((x) => x.s !== 'skipped').reduce((sum, { h, s }) => sum + dayCredit(h, maps.get(h.id)?.get(date), s), 0) / countable
+    : 0;
 
   return (
     <Screen tabs>
@@ -71,7 +80,7 @@ export default function Habits() {
 
       {habits.length > 0 ? (
         <Txt color={C.textDim}>
-          {`${prettyDay(date)} · ${countable ? Math.round((doneCount / countable) * 100) : 0}% done`}
+          {`${prettyDay(date)} · ${countable ? Math.round(dayPct * 100) : 0}% done`}
           {countable > 0 && doneCount === countable ? '  ✨ Perfect day!' : ''}
         </Txt>
       ) : null}

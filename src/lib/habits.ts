@@ -155,6 +155,15 @@ export function dayStatus(habit: Habit, log: HabitLog | undefined, key: string):
   return done ? 'done' : 'open';
 }
 
+/** How much of a day's habit is done, 0–1: a habit with a count (e.g. 1 of 2) earns part credit. */
+export function dayCredit(habit: Habit, log: HabitLog | undefined, status: DayStatus): number {
+  if (status === 'done') return 1;
+  if (habit.kind === 'good' && status === 'open' && log?.status === 'done' && log.count > 0) {
+    return Math.min(1, log.count / Math.max(1, habit.target_count));
+  }
+  return 0;
+}
+
 export type HabitStats = {
   current: number;
   best: number;
