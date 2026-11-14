@@ -198,9 +198,11 @@ export function habitStats(habit: Habit, logs: Map<string, HabitLog>): HabitStat
   let run = 0;
   let total = 0;
   let countedAll = 0;
+  let creditAll = 0;
   const range = dateRange(from, today);
   for (const day of range) {
     const s = status(day);
+    creditAll += dayCredit(habit, logs.get(day), s);
     if (s === 'done') {
       total++;
       best = Math.max(best, ++run);
@@ -214,7 +216,8 @@ export function habitStats(habit: Habit, logs: Map<string, HabitLog>): HabitStat
     const s = status(d);
     if (s === 'off' || s === 'skipped') continue;
     counted++;
-    if (s === 'done') hit++;
+    // A day part-way to its count (1 of 2) counts as half done.
+    hit += dayCredit(habit, logs.get(d), s);
   }
 
   return {
@@ -222,7 +225,7 @@ export function habitStats(habit: Habit, logs: Map<string, HabitLog>): HabitStat
     best: Math.max(best, current),
     total,
     rate30: counted ? hit / counted : 0,
-    rateAll: countedAll ? total / countedAll : 0,
+    rateAll: countedAll ? creditAll / countedAll : 0,
     days: range.length,
     start: from,
   };
@@ -246,9 +249,13 @@ export function perfectDayStreak(habits: Habit[], logs: HabitLog[]): number {
   return streak;
 }
 
-/** How many of the day's habits that count were done. Habits only count from the day they were added. */
+/**
+ * The day's habits that count (`total`), how many were fully done (`done`), and how much was done with part
+ * credit for habits part-way to their count (`credit`). Habits only count from the day they were added.
+ */
 export function dayProgress(habits: Habit[], maps: Map<string, Map<string, HabitLog>>, key: string) {
   let done = 0;
+  let credit = 0;
   let total = 0;
   for (const h of habits) {
     const log = maps.get(h.id)?.get(key);
@@ -258,8 +265,9 @@ export function dayProgress(habits: Habit[], maps: Map<string, Map<string, Habit
     if (s === 'off' || s === 'skipped') continue;
     total++;
     if (s === 'done') done++;
+    credit += dayCredit(h, log, s);
   }
-  return { done, total };
+  return { done, credit, total };
 }
 
 export type OverallStats = {
@@ -287,14 +295,16 @@ export function overallStats(habits: Habit[], logs: HabitLog[], weeks = 12): Ove
 
   const daily = new Map<string, number | null>();
   let wins = 0;
+  let creditAll = 0;
   let countedAll = 0;
   let run = 0;
   let perfectBest = 0;
   for (const key of dateRange(from, today)) {
-    const { done, total } = dayProgress(habits, maps, key);
+    const { done, credit, total } = dayProgress(habits, maps, key);
     wins += done;
+    creditAll += credit;
     countedAll += total;
-    daily.set(key, total ? done / total : null);
+    daily.set(key, total ? credit / total : null);
     if (total === 0) continue;
     if (done === total) perfectBest = Math.max(perfectBest, ++run);
     else if (key !== today) run = 0;
@@ -305,7 +315,7 @@ export function overallStats(habits: Habit[], logs: HabitLog[], weeks = 12): Ove
     let total = 0;
     for (const k of keys) {
       const p = dayProgress(habits, maps, k);
-      done += p.done;
+      done += p.credit;
       total += p.total;
     }
     return total ? done / total : null;
@@ -323,7 +333,7 @@ export function overallStats(habits: Habit[], logs: HabitLog[], weeks = 12): Ove
   const perfectCurrent = perfectDayStreak(habits, logs);
   return {
     rate30: rateOver(last30) ?? 0,
-    rateAll: countedAll ? wins / countedAll : 0,
+    rateAll: countedAll ? creditAll / countedAll : 0,
     since: from,
     perfect30: last30.filter((k) => {
       const p = dayProgress(habits, maps, k);
