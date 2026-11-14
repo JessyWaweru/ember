@@ -5,8 +5,9 @@ import type { TIERS } from '@/lib/tiers';
 
 import { Txt } from './ui';
 
-/** Hexagon-ish medal: tier emoji on a ring of the tier colour. */
-export function RankBadge({ tier, size = 56, division }: { tier: (typeof TIERS)[number]; size?: number; division?: string | null }) {
+/** Hexagon-ish medal: tier emoji on a ring of the tier colour, with pips for the division (more filled = higher). */
+export function RankBadge({ tier, size = 56, division }: { tier: (typeof TIERS)[number]; size?: number; division?: number | null }) {
+  const pip = Math.max(5, size * 0.075);
   return (
     <View style={{ alignItems: 'center' }}>
       <View
@@ -33,10 +34,22 @@ export function RankBadge({ tier, size = 56, division }: { tier: (typeof TIERS)[
             marginTop: -size * 0.12,
             backgroundColor: tier.color,
             borderRadius: 6,
-            paddingHorizontal: 6,
-            paddingVertical: 1,
+            paddingHorizontal: pip * 0.8,
+            paddingVertical: pip * 0.55,
+            flexDirection: 'row',
+            gap: pip * 0.5,
           }}>
-          <Txt style={{ fontSize: Math.max(10, size * 0.18), fontWeight: '900', color: '#0B0B0D' }}>{division}</Txt>
+          {[1, 2, 3].map((n) => (
+            <View
+              key={n}
+              style={{
+                width: pip,
+                height: pip,
+                borderRadius: pip / 2,
+                backgroundColor: n <= division ? '#0B0B0D' : 'rgba(11,11,13,0.22)',
+              }}
+            />
+          ))}
         </View>
       ) : null}
     </View>

@@ -2,7 +2,7 @@ import type { Exercise, WorkoutLog, WorkoutSet } from './types';
 import { partFactor, partLabel, setParts, standardReps, variantsFor } from './variants';
 
 // Liftoff-style ranks: every exercise is ranked on its own, based on your best
-// performance. Each tier (except the last) is split into three divisions: III → II → I.
+// performance. Each tier (except the last) is split into three divisions, 1/3 → 2/3 → 3/3 (3/3 is the top).
 
 export const TIERS = [
   { name: 'Rookie', color: '#8B8B93', emoji: '🪵' },
@@ -15,7 +15,8 @@ export const TIERS = [
   { name: 'Legend', color: '#FF6B2C', emoji: '🔥' },
 ] as const;
 
-const DIVISIONS = ['III', 'II', 'I'];
+// Shown as a fraction so it's obvious which way is up.
+const divisionLabel = (level: number) => `${level}/3`;
 
 // Thresholds where Bronze, Silver, … Legend start (Rookie starts at 0).
 // The ladder follows common strength standards: Bronze ≈ beginner, Silver ≈ novice, Gold ≈ intermediate
@@ -206,8 +207,9 @@ function metricFor(exercise: Exercise, logs: WorkoutLog[], bodyweight: Bodyweigh
 export type Rank = {
   tierIndex: number;
   tier: (typeof TIERS)[number];
-  division: string | null;
-  /** e.g. "Gold II" */
+  /** 1–3, higher is better; null at the top tier */
+  division: number | null;
+  /** e.g. "Gold 2/3" */
   title: string;
   /** 0–1 progress toward the next division (or 1 at the top) */
   progress: number;
@@ -245,8 +247,8 @@ export function rankExercise(exercise: Exercise, logs: WorkoutLog[], bodyweight:
   return {
     tierIndex,
     tier,
-    division: DIVISIONS[divIndex],
-    title: `${tier.name} ${DIVISIONS[divIndex]}`,
+    division: divIndex + 1,
+    title: `${tier.name} ${divisionLabel(divIndex + 1)}`,
     progress: (m.value - divStart) / (divEnd - divStart),
     score: tierIndex + divIndex / 3,
     value: m.value,
@@ -276,6 +278,6 @@ export function overallRank(ranks: Rank[]): { title: string; tier: (typeof TIERS
   const tierIndex = Math.min(TIERS.length - 1, Math.floor(avg + 1e-6));
   const tier = TIERS[tierIndex];
   if (tierIndex === TIERS.length - 1) return { title: tier.name, tier };
-  const div = DIVISIONS[Math.min(2, Math.floor((avg - tierIndex) * 3 + 1e-6))];
+  const div = divisionLabel(Math.min(2, Math.floor((avg - tierIndex) * 3 + 1e-6)) + 1);
   return { title: `${tier.name} ${div}`, tier };
 }
