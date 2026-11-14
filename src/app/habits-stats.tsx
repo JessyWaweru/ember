@@ -179,7 +179,7 @@ export default function HabitsStats() {
           <Txt variant="caption" color={C.textDim}>{`${pauseTarget(p, habits)} · ${pauseSpan(p)}`}</Txt>
         </Card>
       ))}
-      <Txt variant="caption" color={C.textFaint}>Completion counts each scheduled habit from the day you added it. Skipped and paused days are left out.</Txt>
+      <Txt variant="caption" color={C.textFaint}>Completion counts each scheduled habit from the day you added it, including today so far. Skipped and paused days are left out.</Txt>
     </Screen>
   );
 }

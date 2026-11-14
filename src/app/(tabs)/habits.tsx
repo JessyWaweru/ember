@@ -71,7 +71,7 @@ export default function Habits() {
 
       {habits.length > 0 ? (
         <Txt color={C.textDim}>
-          {`${prettyDay(date)} · ${doneCount}/${countable} done`}
+          {`${prettyDay(date)} · ${countable ? Math.round((doneCount / countable) * 100) : 0}% done`}
           {countable > 0 && doneCount === countable ? '  ✨ Perfect day!' : ''}
         </Txt>
       ) : null}

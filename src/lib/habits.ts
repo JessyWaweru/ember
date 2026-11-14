@@ -196,14 +196,14 @@ export function habitStats(habit: Habit, logs: Map<string, HabitLog>): HabitStat
       total++;
       best = Math.max(best, ++run);
     } else if (s === 'failed' || (s === 'open' && day !== today)) run = 0;
-    if (s !== 'off' && s !== 'skipped' && !(s === 'open' && day === today)) countedAll++;
+    if (s !== 'off' && s !== 'skipped') countedAll++;
   }
 
   let counted = 0;
   let hit = 0;
   for (let d = today; counted < 30 && d >= from; d = addDays(d, -1)) {
     const s = status(d);
-    if (s === 'off' || s === 'skipped' || (s === 'open' && d === today)) continue;
+    if (s === 'off' || s === 'skipped') continue;
     counted++;
     if (s === 'done') hit++;
   }
@@ -245,7 +245,8 @@ export function dayProgress(habits: Habit[], maps: Map<string, Map<string, Habit
     const log = maps.get(h.id)?.get(key);
     if (key < createdKey(h) && !log) continue;
     const s = dayStatus(h, log, key);
-    if (s === 'off' || s === 'skipped' || (s === 'open' && key === todayKey())) continue;
+    // Today counts as it stands: anything not done yet counts against it until you do it.
+    if (s === 'off' || s === 'skipped') continue;
     total++;
     if (s === 'done') done++;
   }
