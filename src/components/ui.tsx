@@ -17,10 +17,12 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { BottomTabInset, C, Fonts, Radius, Space } from '@/constants/theme';
 import { sound } from '@/lib/sound';
+
+import { pressFx, useTween } from './motion';
 
 /** Feedback for any press: a light haptic on phones, a soft tick on web. */
 export const tap = () => {
@@ -48,6 +50,7 @@ export function Screen({
   scroll = true,
   tabs = false,
   back = false,
+  floating,
   style,
 }: {
   children: ReactNode;
@@ -56,9 +59,16 @@ export function Screen({
   tabs?: boolean;
   /** detail page with a back button: natively the transparent stack header draws it, on web we do */
   back?: boolean;
+  /** pinned above the content at the bottom of the screen, e.g. the page's main action */
+  floating?: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
   const web = Platform.OS === 'web';
+  const float = floating ? (
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: (tabs ? BottomTabInset : 0) + Space.lg, alignItems: 'center' }}>
+      {floating}
+    </View>
+  ) : null;
   const pad = {
     paddingHorizontal: Space.lg,
     paddingBottom: (tabs ? BottomTabInset : 0) + Space.xxl,
@@ -67,7 +77,7 @@ export function Screen({
   const content = back && web ? (
     <>
       <Row>
-        <IconButton icon="chevronLeft" onPress={goBack} />
+        <IconButton icon="chevronLeft" label="Back" onPress={goBack} />
       </Row>
       {children}
     </>
@@ -86,11 +96,12 @@ export function Screen({
     // Read the notch straight from CSS: in an iPhone home-screen web app the measured insets can come back as 0.
     // Sheets render full-screen on web, so every screen needs the top inset.
     const insets = { paddingTop: 'env(safe-area-inset-top)', paddingBottom: tabs ? 0 : 'env(safe-area-inset-bottom)' };
-    return <View style={[styles.screen, insets as ViewStyle]}>{body}</View>;
+    return <View style={[styles.screen, insets as ViewStyle]}>{body}{float}</View>;
   }
   return (
     <SafeAreaView style={styles.screen} edges={tabs ? ['top'] : ['bottom']}>
       {body}
+      {float}
     </SafeAreaView>
   );
 }
@@ -103,7 +114,7 @@ export function Card({ children, style, onPress, onLongPress }: {
 }) {
   if (onPress) {
     return (
-      <Pressable onPress={onPress} onLongPress={onLongPress} style={({ pressed }) => [styles.card, pressed && { opacity: 0.8 }, style]}>
+      <Pressable onPress={onPress} onLongPress={onLongPress} style={({ pressed }) => [styles.card, style, pressFx(pressed, 0.985)]}>
         {children}
       </Pressable>
     );
@@ -138,13 +149,17 @@ export function PageHeader({ kicker, title, tagline, color, right }: {
   );
 }
 
-const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+/** Back, or home when there's nothing to go back to (a sheet opened straight from a link). */
+export const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-export function SheetHeader({ title }: { title: string }) {
+export function SheetHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <Row style={{ justifyContent: 'space-between', marginTop: Space.md }}>
-      <Txt variant="title" style={{ flex: 1 }}>{title}</Txt>
-      <IconButton icon="close" onPress={goBack} />
+      <View style={{ flex: 1 }}>
+        <Txt variant="title">{title}</Txt>
+        {subtitle ? <Txt variant="caption" color={C.textDim}>{subtitle}</Txt> : null}
+      </View>
+      <IconButton icon="close" label="Close" onPress={goBack} />
     </Row>
   );
 }
@@ -189,6 +204,15 @@ const ICONS = {
   list: { ios: 'list.bullet', android: 'list', web: 'list' },
   chart: { ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' },
   pause: { ios: 'pause.fill', android: 'pause', web: 'pause' },
+  scale: { ios: 'scalemass.fill', android: 'monitor_weight', web: 'monitor_weight' },
+  target: { ios: 'target', android: 'flag', web: 'flag' },
+  download: { ios: 'square.and.arrow.down', android: 'download', web: 'download' },
+  sound: { ios: 'speaker.wave.2.fill', android: 'volume_up', web: 'volume_up' },
+  exit: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' },
+  run: { ios: 'figure.run', android: 'directions_run', web: 'directions_run' },
+  widgets: { ios: 'square.grid.2x2.fill', android: 'widgets', web: 'widgets' },
+  repeat: { ios: 'arrow.counterclockwise', android: 'replay', web: 'replay' },
+  camera: { ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' },
 } as const;
 
 export function Icon({ name, size = 20, color = C.text }: { name: keyof typeof ICONS; size?: number; color?: string }) {
@@ -204,7 +228,8 @@ export function Icon({ name, size = 20, color = C.text }: { name: keyof typeof I
 }
 const FALLBACK: Record<keyof typeof ICONS, string> = {
   plus: '+', check: '✓', chevronLeft: '‹', chevronRight: '›', flame: '🔥', trash: '🗑', search: '⌕', close: '×', minus: '−',
-  list: '☰', chart: '▤', pause: '⏸',
+  list: '☰', chart: '▤', pause: '⏸', scale: '⚖', target: '⚑', download: '⇩', sound: '♪', exit: '⇥', run: '➤', widgets: '▦',
+  repeat: '↺', camera: '◉',
 };
 
 // ───────────── controls ─────────────
@@ -216,6 +241,7 @@ export function Button({
   loading,
   disabled,
   color = C.accent,
+  small,
   style,
 }: {
   title: string;
@@ -224,9 +250,11 @@ export function Button({
   loading?: boolean;
   disabled?: boolean;
   color?: string;
+  /** a compact pill for actions inside cards */
+  small?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const bg = variant === 'primary' ? color : variant === 'secondary' ? C.cardHigh : 'transparent';
+  const bg = variant === 'primary' ? color : variant === 'secondary' ? C.cardHigh : variant === 'danger' ? C.danger + '1F' : 'transparent';
   const fg = variant === 'primary' ? '#fff' : variant === 'danger' ? C.danger : C.text;
   return (
     <Pressable
@@ -237,19 +265,28 @@ export function Button({
       disabled={disabled || loading}
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.8 : 1 },
+        small && styles.buttonSmall,
+        { backgroundColor: bg },
+        // A lit primary button throws a little of its colour onto the page.
+        variant === 'primary' && !disabled && { shadowColor: color, shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
         style,
+        pressFx(pressed),
+        disabled && { opacity: 0.4 },
       ]}>
-      {loading ? <ActivityIndicator color={fg} /> : <Txt variant="label" color={fg}>{title}</Txt>}
+      {loading ? <ActivityIndicator color={fg} /> : <Txt variant={small ? 'caption' : 'label'} color={fg} style={small ? { fontWeight: '700' } : null}>{title}</Txt>}
     </Pressable>
   );
 }
 
-export function IconButton({ icon, onPress, color = C.text, bg = C.cardHigh, size = 36 }: {
+export function IconButton({ icon, onPress, color = C.text, bg = C.cardHigh, size = 36, label }: {
   icon: keyof typeof ICONS; onPress: () => void; color?: string; bg?: string; size?: number;
+  /** what the button does, for screen readers (an icon alone says nothing) */
+  label?: string;
 }) {
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
       onPress={() => {
         tap();
         onPress();
@@ -257,7 +294,7 @@ export function IconButton({ icon, onPress, color = C.text, bg = C.cardHigh, siz
       hitSlop={8}
       style={({ pressed }) => ({
         width: size, height: size, borderRadius: size / 2, backgroundColor: bg,
-        alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1,
+        alignItems: 'center', justifyContent: 'center', ...pressFx(pressed, 0.9),
       })}>
       <Icon name={icon} size={size * 0.45} color={color} />
     </Pressable>
@@ -290,7 +327,7 @@ export function Segmented<T extends string>({ options, value, onChange, color = 
               tap();
               onChange(o.value);
             }}
-            style={[styles.segment, active && { backgroundColor: color }]}>
+            style={({ pressed }) => [styles.segment, pressFx(pressed), active && { backgroundColor: color }]}>
             <Txt variant="caption" color={active ? '#fff' : C.textDim} style={{ fontWeight: '600' }}>{o.label}</Txt>
           </Pressable>
         );
@@ -306,7 +343,7 @@ export function Chip({ label, active, onPress, color = C.accent }: { label: stri
         tap();
         onPress();
       }}
-      style={[styles.chip, active && { backgroundColor: color, borderColor: color }]}>
+      style={({ pressed }) => [styles.chip, pressFx(pressed, 0.95), active && { backgroundColor: color, borderColor: color }]}>
       <Txt variant="caption" color={active ? '#fff' : C.text} style={{ fontWeight: '600' }}>{label}</Txt>
     </Pressable>
   );
@@ -331,7 +368,7 @@ export function Ring({
 }) {
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
-  const p = Math.max(0, Math.min(1, progress));
+  const p = useTween(Math.max(0, Math.min(1, progress || 0)));
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
@@ -354,10 +391,59 @@ export function Ring({
   );
 }
 
-export function Bar({ progress, color, height = 8 }: { progress: number; color: string; height?: number }) {
+export function Bar({ progress, color, height = 8, track = C.cardHigh }: { progress: number; color: string; height?: number; track?: string }) {
+  const p = useTween(Math.max(0, Math.min(1, progress || 0)));
   return (
-    <View style={{ height, borderRadius: height, backgroundColor: C.cardHigh, overflow: 'hidden' }}>
-      <View style={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%`, height, borderRadius: height, backgroundColor: color }} />
+    <View style={{ height, borderRadius: height, backgroundColor: track, overflow: 'hidden' }}>
+      <View style={{ width: `${p * 100}%`, height, borderRadius: height, backgroundColor: color }} />
+    </View>
+  );
+}
+
+/** A whole number that counts up (or down) to its value, with thousands separators. */
+export function Num({ value, prefix = '', suffix = '', ...rest }: Omit<TextProps, 'children'> & {
+  value: number; prefix?: string; suffix?: string; variant?: TxtVariant; color?: string;
+}) {
+  const v = useTween(value, 600, value);
+  return <Txt {...rest}>{`${prefix}${fmt(Math.round(v))}${suffix}`}</Txt>;
+}
+
+/** 12480 → "12,480". Written by hand so it reads the same on every phone and locale. */
+export const fmt = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/** A soft pool of colour behind a card's content, so hero cards feel lit rather than flat. */
+export function Glow({ color, opacity = 0.22, x = '85%', y = '0%' }: { color: string; opacity?: number; x?: string; y?: string }) {
+  const id = `glow-${color.replace('#', '')}-${x}-${y}`.replace(/[^a-z0-9-]/gi, '');
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: Radius.md, overflow: 'hidden' }]}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <RadialGradient id={id} cx={x} cy={y} rx="75%" ry="95%" gradientUnits="objectBoundingBox">
+            <Stop offset="0" stopColor={color} stopOpacity={opacity} />
+            <Stop offset="1" stopColor={color} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
+/** A small rounded label: a count, a tag, a status. */
+export function Pill({ label, color = C.textDim, bg }: { label: string; color?: string; bg?: string }) {
+  return (
+    <View style={{ backgroundColor: bg ?? color + '22', borderRadius: Radius.pill, paddingHorizontal: Space.sm + 2, paddingVertical: 3 }}>
+      <Txt variant="caption" color={color} style={{ fontWeight: '700', fontSize: 12 }}>{label}</Txt>
+    </View>
+  );
+}
+
+/** One number with its label, for rows of stats. */
+export function Stat({ label, value, color, align = 'flex-start' }: { label: string; value: string; color?: string; align?: 'flex-start' | 'center' | 'flex-end' }) {
+  return (
+    <View style={{ alignItems: align, gap: 1 }}>
+      <Txt variant="label" color={color} style={{ fontVariant: ['tabular-nums'] }}>{value}</Txt>
+      <Txt variant="caption" color={C.textDim}>{label}</Txt>
     </View>
   );
 }
@@ -365,13 +451,14 @@ export function Bar({ progress, color, height = 8 }: { progress: number; color: 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   hero: { fontSize: 40, fontWeight: '800', color: C.text, fontFamily: Fonts?.rounded, fontVariant: ['tabular-nums'] },
-  title: { fontSize: 28, fontWeight: '800', color: C.text },
-  heading: { fontSize: 18, fontWeight: '700', color: C.text },
+  title: { fontSize: 28, fontWeight: '800', color: C.text, fontFamily: Fonts?.rounded, letterSpacing: -0.3 },
+  heading: { fontSize: 18, fontWeight: '700', color: C.text, fontFamily: Fonts?.rounded },
   body: { fontSize: 15, color: C.text },
-  label: { fontSize: 16, fontWeight: '700', color: C.text },
+  label: { fontSize: 16, fontWeight: '700', color: C.text, fontFamily: Fonts?.rounded },
   caption: { fontSize: 13, color: C.text },
   card: { backgroundColor: C.card, borderRadius: Radius.md, padding: Space.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
   button: { height: 52, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Space.lg },
+  buttonSmall: { height: 34, borderRadius: Radius.pill, paddingHorizontal: Space.md },
   field: {
     flexDirection: 'row', alignItems: 'center', gap: Space.sm, backgroundColor: C.cardHigh,
     borderRadius: Radius.sm, paddingHorizontal: Space.md, minHeight: 48,

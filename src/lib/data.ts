@@ -11,6 +11,7 @@ import type {
   HabitLogStatus,
   HabitPause,
   Meal,
+  MealType,
   NewHabit,
   NewHabitPause,
   NewMeal,
@@ -73,21 +74,31 @@ export function useMealsRange(start: string, end: string) {
   });
 }
 
-/** Distinct recently logged foods, for one-tap re-logging. */
+/** A food you've logged before: its latest entry, how often you've had it, and the meal you usually have it at. */
+export type KnownFood = { meal: Meal; times: number; usual: MealType };
+
+/**
+ * Distinct foods from your last 300 entries, most recent first, for one-tap re-logging.
+ * `times` and `usual` let the app suggest your regulars for the meal you're about to log.
+ */
 export function useRecentFoods() {
   return useQuery({
     queryKey: ['meals', 'recent'],
     queryFn: async () => {
       const rows = await unwrap<Meal[]>(
-        supabase.from('meals').select('*').order('created_at', { ascending: false }).limit(200)
+        supabase.from('meals').select('*').order('created_at', { ascending: false }).limit(300)
       );
-      const seen = new Set<string>();
-      return rows.filter((m) => {
+      const byName = new Map<string, { meal: Meal; times: number; types: Map<MealType, number> }>();
+      for (const m of rows) {
         const key = m.name.trim().toLowerCase();
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      }).slice(0, 30);
+        const hit = byName.get(key) ?? { meal: m, times: 0, types: new Map<MealType, number>() };
+        hit.times++;
+        hit.types.set(m.meal_type, (hit.types.get(m.meal_type) ?? 0) + 1);
+        byName.set(key, hit);
+      }
+      return [...byName.values()].slice(0, 60).map(
+        ({ meal, times, types }): KnownFood => ({ meal, times, usual: [...types].sort((a, b) => b[1] - a[1])[0][0] })
+      );
     },
   });
 }
@@ -97,19 +108,21 @@ export function useSaveMeal() {
   return useMutation({
     mutationFn: ({ id, ...meal }: NewMeal & { id?: string }) =>
       id
-        ? unwrap(supabase.from('meals').update(meal).eq('id', id))
-        : unwrap(supabase.from('meals').insert(meal)),
+        ? unwrap<Meal>(supabase.from('meals').update(meal).eq('id', id).select().single())
+        : unwrap<Meal>(supabase.from('meals').insert(meal).select().single()),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['meals'] }),
   });
 }
 
-export function useDeleteMeal() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => unwrap(supabase.from('meals').delete().eq('id', id)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['meals'] }),
-  });
-}
+/**
+ * Plain (hook-free) writes for one-tap actions and their Undo. An Undo can be tapped after the row or sheet that
+ * offered it has gone, so these must not depend on a mounted component.
+ */
+export const mealsApi = {
+  /** `created_at` is only passed when putting a deleted entry back, so it keeps its place in the day. */
+  insert: (meals: (NewMeal & { created_at?: string })[]) => unwrap<Meal[]>(supabase.from('meals').insert(meals).select()),
+  remove: (ids: string[]) => unwrap(supabase.from('meals').delete().in('id', ids)),
+};
 
 // ───────────── weight ─────────────
 
@@ -120,16 +133,40 @@ export function useWeights() {
   });
 }
 
+/** Your profile's current weight is always your most recent weigh-in — it drives strength ranks and burn estimates. */
+async function syncProfileWeight(id: string) {
+  const latest = await unwrap<Pick<WeightLog, 'weight_kg'>[]>(
+    supabase.from('weight_logs').select('weight_kg').order('log_date', { ascending: false }).limit(1)
+  );
+  if (latest[0]) await unwrap(supabase.from('profiles').update({ weight_kg: latest[0].weight_kg }).eq('id', id));
+}
+
+/** Logs a weigh-in for a day (today unless `date` is given). One per day: logging again replaces it. */
 export function useLogWeight() {
   const id = useUid();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (weight_kg: number) => {
+    mutationFn: async (input: number | { weight_kg: number; date: string }) => {
+      const { weight_kg, date } = typeof input === 'number' ? { weight_kg: input, date: todayKey() } : input;
       await unwrap(
-        supabase.from('weight_logs').upsert({ log_date: todayKey(), weight_kg }, { onConflict: 'user_id,log_date' })
+        supabase.from('weight_logs').upsert({ log_date: date, weight_kg }, { onConflict: 'user_id,log_date' })
       );
-      // Keep the profile's current weight in sync — it drives strength ranks.
-      await unwrap(supabase.from('profiles').update({ weight_kg }).eq('id', id));
+      await syncProfileWeight(id);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['weights'] });
+      qc.invalidateQueries({ queryKey: ['profile'] });
+    },
+  });
+}
+
+export function useDeleteWeight() {
+  const id = useUid();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (logId: string) => {
+      await unwrap(supabase.from('weight_logs').delete().eq('id', logId));
+      await syncProfileWeight(id);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['weights'] });

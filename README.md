@@ -7,13 +7,14 @@ Your data lives in your own Supabase project (free tier), tied to your account. 
 
 | Tab | What it does |
 |---|---|
-| **Today** | Calories left (goal − eaten + burned), protein/carbs/fat rings, meals by type. Arrows step through past days. |
-| **History** | 7/30-day calorie chart vs goal, daily average, weight trend, every past meal. |
-| **Train** | Log workouts with manually entered calories burned (or estimate them). Each exercise has a Liftoff-style rank: Rookie → Bronze → Silver → Gold → Platinum → Diamond → Master → Legend, each with divisions III/II/I, plus an overall athlete rank. |
+| **Today** | Calories left (goal − eaten + burned), protein/carbs/fat rings, meals by type, and a glance at habits and training. A week strip shows how each day went; tap a day or page back through earlier weeks. Your usual foods log in one tap, and an empty meal can repeat yesterday's. |
+| **History** | 7/30/90-day calorie chart (red = over that day's budget), daily average, days on budget, average macros, weight trend, and each day's meals. |
+| **Train** | Log workouts with manually entered calories burned (or estimate them), starting from what you did last time. Each exercise has a Liftoff-style rank: Rookie → Bronze → Silver → Gold → Platinum → Diamond → Master → Legend, each with divisions 1/3 → 3/3, plus an overall athlete rank. |
 | **Habits** | GRIT-style: build/quit habits, counted habits (e.g. 8× water), skip days without breaking streaks, morning/afternoon/evening sections, perfect-day streak, templates, stats with calendar + yearly heatmap + streak achievements. |
-| **Me** | Goals (Mifflin-St Jeor calculator), weight, JSON data export, sign out. |
+| **Me** | Your name and totals, goals (Mifflin-St Jeor calculator), weight (log or correct any day), JSON data export, sign out. |
 
-**Food logging:** manual entry, a free food database search (Open Food Facts), or one-tap re-log of recent foods.
+**Food logging:** manual entry, a photo, a free food database search (Open Food Facts), or one-tap re-log of recent foods.
+Deleting an entry (hold it) happens straight away, with Undo on the message that follows.
 
 **Ranking rules** (see `src/lib/tiers.ts`):
 - Walking / Walk-Jog: longest distance in one session
@@ -97,5 +98,7 @@ src/lib/data.ts          all Supabase reads/writes (React Query hooks)
 src/lib/tiers.ts         rank system
 src/lib/habits.ts        streaks, skip/slip logic, templates, achievements
 src/lib/nutrition.ts     calorie targets + burn estimates
+src/lib/use-budget.ts    each day's calorie budget (goal, carry-over, burned), shared by every screen
+src/components/ui.tsx    shared building blocks; motion.tsx, toast.tsx and dialog.tsx sit beside it
 src/widgets/             widget layouts (*.ios.tsx = SwiftUI, *.android.tsx = Jetpack Compose) + sync.ts
 ```

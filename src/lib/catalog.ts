@@ -43,6 +43,12 @@ export const KIND_LABEL: Record<ExerciseKind, string> = {
   cardio: 'Cardio',
 };
 
+/** The meal you're most likely logging at this hour. */
+export function mealTypeNow(): MealType {
+  const h = new Date().getHours();
+  return h < 11 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snack';
+}
+
 export const MEAL_TYPES: { type: MealType; label: string; emoji: string }[] = [
   { type: 'breakfast', label: 'Breakfast', emoji: '🍳' },
   { type: 'lunch', label: 'Lunch', emoji: '🥗' },

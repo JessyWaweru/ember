@@ -9,13 +9,14 @@ import { Button, Card, Chip, Field, IconButton, Loading, Row, Screen, Segmented,
 import { C, Space } from '@/constants/theme';
 import { EXERCISE_CATALOG, KIND_LABEL } from '@/lib/catalog';
 import { useCreateExercise, useDeleteWorkout, useProfile, useSaveWorkout, useWorkouts } from '@/lib/data';
-import { todayKey } from '@/lib/dates';
+import { prettyDay, todayKey } from '@/lib/dates';
 import { estimateBurn, estimateRepBurn } from '@/lib/nutrition';
 import { rankExercise, type Rank } from '@/lib/tiers';
 import type { ExerciseKind, SetPart, WorkoutLog, WorkoutSet } from '@/lib/types';
 import { useBodyweight, useRankedExercises } from '@/lib/use-ranks';
 import { KNEE_FACTOR, nextEasier, partLabel, standardReps, variantById, variantsFor, type Variant } from '@/lib/variants';
 import { sound } from '@/lib/sound';
+import { describeWorkout } from '@/lib/workout-format';
 
 type PartDraft = { reps: string; variant: string; knees: boolean };
 type SetDraft = PartDraft & { weight: string; then: PartDraft[] };
@@ -62,6 +63,16 @@ export default function LogWorkout() {
   const current = ranked.find((r) => r.exercise.id === exerciseId);
   const kind = current?.exercise.kind;
   const variants = current ? variantsFor(current.exercise) : null;
+  // Your most recent session of this exercise (logs come newest first), offered as a starting point.
+  const last = !existing && current ? current.logs[0] : undefined;
+
+  function repeatLast() {
+    if (!last) return;
+    setSets(last.sets.length ? last.sets.map(setDraft) : [EMPTY_SET]);
+    setDuration(numStr(last.duration_min));
+    setDistance(numStr(last.distance_km));
+    setCalories(numStr(last.calories_burned));
+  }
 
   const updateSet = (i: number, patch: Partial<SetDraft>) => setSets(sets.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const updatePart = (i: number, j: number, patch: Partial<PartDraft>) =>
@@ -178,7 +189,8 @@ export default function LogWorkout() {
       <SheetHeader title={existing ? 'Edit workout' : 'Log workout'} />
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm }}>
-        {ranked.map((r) => (
+        {/* Most-trained first, so your routine is always at the front. */}
+        {[...ranked].sort((a, b) => b.logs.length - a.logs.length || a.exercise.name.localeCompare(b.exercise.name)).map((r) => (
           <Chip key={r.exercise.id} label={r.exercise.name} active={r.exercise.id === exerciseId} color={C.burn} onPress={() => setExerciseId(r.exercise.id)} />
         ))}
         <Chip label="+ New" onPress={() => setCreating((v) => !v)} active={creating} color={C.cardHigh} />
@@ -202,6 +214,16 @@ export default function LogWorkout() {
               {current.logs.length ? current.rank.title : 'Unranked'}
             </Txt>
           </Row>
+
+          {last && kind ? (
+            <Row gap={Space.md} style={{ backgroundColor: C.cardHigh, borderRadius: 10, padding: Space.md }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Txt variant="caption" color={C.textDim}>{`Last time · ${prettyDay(last.log_date)}`}</Txt>
+                <Txt numberOfLines={2} style={{ fontWeight: '600' }}>{describeWorkout(kind, last)}</Txt>
+              </View>
+              <Button small variant="secondary" title="Repeat" onPress={repeatLast} style={{ backgroundColor: C.border }} />
+            </Row>
+          ) : null}
 
           {kind !== 'cardio' ? (
             <View style={{ gap: Space.sm }}>

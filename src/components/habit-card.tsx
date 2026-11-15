@@ -9,6 +9,7 @@ import { autoLabel, dayStatus, habitStats, type DayStatus } from '@/lib/habits';
 import { sound } from '@/lib/sound';
 import type { Habit, HabitLog } from '@/lib/types';
 
+import { pressFx } from './motion';
 import { Icon, Ring, Row, tap, Txt } from './ui';
 
 // Only completed days are filled; everything else (missed, slipped, skipped) is an empty outline.
@@ -128,6 +129,7 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
         padding: Space.md,
         borderWidth: 1,
         borderColor: habit.color + (done ? 'AA' : '55'),
+        ...pressFx(pressed, 0.985),
         opacity: pressed ? 0.85 : status === 'skipped' ? (pause ? 0.8 : 0.6) : 1,
       })}>
       <Row gap={Space.md}>
@@ -143,7 +145,7 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
           <Txt numberOfLines={1} style={{ fontWeight: '700', textDecorationLine: done && habit.kind === 'good' ? 'line-through' : 'none' }} color={done && habit.kind === 'good' ? C.textDim : C.text}>
             {habit.name}
           </Txt>
-          <Row gap={Space.sm}>
+          <Row gap={Space.sm} style={{ flexWrap: 'wrap', rowGap: 2 }}>
             {stats.current > 0 ? <Txt variant="caption" color={C.accent} style={{ fontWeight: '700' }}>{`🔥 ${stats.current}`}</Txt> : null}
             {counted ? <Txt variant="caption" color={C.textDim}>{`${count}/${habit.target_count}`}</Txt> : null}
             {habit.kind === 'bad' ? <Txt variant="caption" color={C.textDim}>{status === 'failed' ? 'Slipped' : 'Clean'}</Txt> : null}
@@ -171,7 +173,7 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
           </Row>
         </View>
 
-        <Pressable onPress={press} onLongPress={menu} hitSlop={10}>
+        <Pressable onPress={press} onLongPress={menu} hitSlop={10} style={({ pressed }) => pressFx(pressed, 0.88)}>
           {counted && !done ? (
             <Ring size={46} stroke={5} progress={count / habit.target_count} color={habit.color}>
               <Icon name="plus" size={18} color={habit.color} />

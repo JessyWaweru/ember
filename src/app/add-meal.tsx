@@ -1,23 +1,20 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, View } from 'react-native';
 
 import { dialog } from '@/components/dialog';
-import { Button, Card, Chip, Field, IconButton, Row, Screen, Segmented, SheetHeader, Txt } from '@/components/ui';
+import { toast } from '@/components/toast';
+import { Button, Card, Chip, Field, fmt, goBack, IconButton, Row, Screen, Segmented, SheetHeader, Txt } from '@/components/ui';
 import { C, Space } from '@/constants/theme';
-import { MEAL_TYPES } from '@/lib/catalog';
-import { useDeleteMeal, useMeals, useRecentFoods, useSaveMeal } from '@/lib/data';
-import { todayKey } from '@/lib/dates';
+import { MEAL_TYPES, mealTypeNow } from '@/lib/catalog';
+import { useMeals, useRecentFoods, useSaveMeal } from '@/lib/data';
+import { prettyDay, todayKey } from '@/lib/dates';
+import { relog, useMealActions } from '@/lib/meal-actions';
 import { searchBasicFoods, type BasicFood } from '@/lib/basic-foods';
 import { searchFoods, type FoodResult } from '@/lib/food-search';
 import { analyzeMealPhoto, pickMealPhoto, type PhotoItem } from '@/lib/meal-photo';
 import type { Meal, MealType } from '@/lib/types';
 import { sound } from '@/lib/sound';
-
-function defaultMealType(): MealType {
-  const h = new Date().getHours();
-  return h < 11 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snack';
-}
 
 type Form = { name: string; calories: string; protein: string; carbs: string; fat: string; servings: string };
 const EMPTY: Form = { name: '', calories: '', protein: '', carbs: '', fat: '', servings: '1' };
@@ -41,11 +38,11 @@ export default function AddMeal() {
   const date = params.date ?? todayKey();
   const meals = useMeals(date);
   const existing = meals.data?.find((m) => m.id === params.id);
-  const [mealType, setMealType] = useState<MealType>(params.type ?? defaultMealType());
+  const [mealType, setMealType] = useState<MealType>(params.type ?? mealTypeNow());
   const [tab, setTab] = useState<'manual' | 'photo' | 'search' | 'recent'>('manual');
   const [form, setForm] = useState<Form>(EMPTY);
   const save = useSaveMeal();
-  const del = useDeleteMeal();
+  const actions = useMealActions();
 
   // The meal may arrive after first render (e.g. opened from History), so prefill once it does.
   const [prefilledId, setPrefilledId] = useState<string>();
@@ -61,7 +58,7 @@ export default function AddMeal() {
     const servings = Number(form.servings) || 1;
     const calories = Number(form.calories);
     if (!form.name.trim() || !Number.isFinite(calories) || calories < 0 || form.calories === '') {
-      return dialog('Missing info', 'Add a name and calories.');
+      return toast('Add a name and calories first.', { tone: 'error' });
     }
     try {
       await save.mutateAsync({
@@ -76,7 +73,8 @@ export default function AddMeal() {
         fat: (Number(form.fat) || 0) * servings,
       });
       sound.success();
-      router.back();
+      toast(existing ? 'Saved' : `Logged ${form.name.trim()}`);
+      goBack();
     } catch (e) {
       dialog('Could not save', (e as Error).message);
     }
@@ -84,15 +82,14 @@ export default function AddMeal() {
 
   function remove() {
     if (!existing) return;
-    dialog('Delete entry?', existing.name, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => del.mutate(existing.id, { onSuccess: () => (sound.remove(), router.back()) }),
-      },
-    ]);
+    actions.del(existing);
+    goBack();
   }
+
+  // What the entry adds up to, shown as you type so servings never surprise you.
+  const n = (v: string) => Number(v) || 0;
+  const servings = n(form.servings) || 1;
+  const total = { kcal: n(form.calories) * servings, p: n(form.protein) * servings, c: n(form.carbs) * servings, f: n(form.fat) * servings };
 
   if (params.id && !existing) {
     return (
@@ -105,22 +102,18 @@ export default function AddMeal() {
 
   return (
     <Screen>
-      <SheetHeader title={existing ? 'Edit food' : 'Log food'} />
-      <Row style={{ flexWrap: 'wrap' }}>
-        {MEAL_TYPES.map((m) => (
-          <Chip key={m.type} label={`${m.emoji} ${m.label}`} active={mealType === m.type} onPress={() => setMealType(m.type)} />
+      <SheetHeader title={existing ? 'Edit food' : 'Log food'} subtitle={date === todayKey() ? undefined : `For ${prettyDay(date)}`} />
+      <Segmented value={mealType} onChange={setMealType} options={MEAL_TYPES.map((m) => ({ value: m.type, label: m.label }))} />
+      <Row gap={Space.sm}>
+        {([
+          ['manual', 'Type it'],
+          ['recent', 'Recent'],
+          ['search', 'Search'],
+          ['photo', '📷 Photo'],
+        ] as const).map(([value, label]) => (
+          <Chip key={value} label={label} active={tab === value} onPress={() => setTab(value)} />
         ))}
       </Row>
-      <Segmented
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'manual', label: 'Manual' },
-          { value: 'photo', label: '📷 Photo' },
-          { value: 'search', label: 'Search' },
-          { value: 'recent', label: 'Recent' },
-        ]}
-      />
 
       {tab === 'photo' ? (
         <PhotoTab
@@ -142,6 +135,11 @@ export default function AddMeal() {
             setForm(f);
             setTab('manual');
           }}
+          onLog={async (m) => {
+            await actions.log([relog(m, { log_date: date, meal_type: mealType })]);
+            goBack();
+          }}
+          busy={actions.logging}
         />
       ) : (
         <Card style={{ gap: Space.md }}>
@@ -155,8 +153,14 @@ export default function AddMeal() {
             <Field style={{ flex: 1 }} label="Carbs" suffix="g" keyboardType="decimal-pad" value={form.carbs} onChangeText={set('carbs')} />
             <Field style={{ flex: 1 }} label="Fat" suffix="g" keyboardType="decimal-pad" value={form.fat} onChangeText={set('fat')} />
           </Row>
+          {total.kcal > 0 ? (
+            <Row style={{ justifyContent: 'space-between', backgroundColor: C.cardHigh, borderRadius: 10, padding: Space.md }}>
+              <Txt variant="label" color={C.accent}>{`${fmt(total.kcal)} kcal`}</Txt>
+              <Txt variant="caption" color={C.textDim}>{`P ${r1(total.p)}g · C ${r1(total.c)}g · F ${r1(total.f)}g${servings !== 1 ? ` · ${servings} servings` : ''}`}</Txt>
+            </Row>
+          ) : null}
           <Button title={existing ? 'Save' : 'Add'} onPress={submit} loading={save.isPending} />
-          {existing ? <Button title="Delete" variant="danger" onPress={remove} loading={del.isPending} /> : null}
+          {existing ? <Button title="Delete" variant="danger" onPress={remove} /> : null}
         </Card>
       )}
     </Screen>
@@ -273,7 +277,7 @@ function PhotoTab({ onPick }: { onPick: (f: Form) => void }) {
                   value={it.gramsText}
                   onChangeText={(v) => setItems(items.map((x, j) => (j === i ? { ...x, gramsText: v } : x)))}
                 />
-                <IconButton icon="minus" onPress={() => setItems(items.filter((_, j) => j !== i))} />
+                <IconButton icon="minus" label={`Remove ${it.name}`} onPress={() => setItems(items.filter((_, j) => j !== i))} />
               </Row>
             </View>
           ))}
@@ -436,20 +440,30 @@ function SearchTab({ onPick }: { onPick: (f: Form) => void }) {
   );
 }
 
-function RecentTab({ onPick }: { onPick: (f: Form) => void }) {
+/** Foods you've logged before. Tap + to log one as it was; tap the row to change it first. */
+function RecentTab({ onPick, onLog, busy }: { onPick: (f: Form) => void; onLog: (m: Meal) => void; busy: boolean }) {
   const { data = [], isPending } = useRecentFoods();
+  const [q, setQ] = useState('');
   if (isPending) return <ActivityIndicator color={C.accent} />;
   if (data.length === 0) return <Txt color={C.textDim}>Foods you log will show up here for one-tap re-logging.</Txt>;
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = data.filter(({ meal }) => words.every((w) => meal.name.toLowerCase().includes(w)));
   return (
     <View style={{ gap: Space.sm }}>
-      {data.map((m) => (
-        <Pressable key={m.id} onPress={() => onPick(formFromMeal(m))}>
-          <Card style={{ flexDirection: 'row', justifyContent: 'space-between', padding: Space.md }}>
-            <Txt numberOfLines={1} style={{ flex: 1, fontWeight: '600' }}>{m.name}</Txt>
-            <Txt color={C.textDim}>{m.calories} kcal</Txt>
-          </Card>
-        </Pressable>
+      {data.length > 6 ? <Field placeholder="Filter your foods" value={q} onChangeText={setQ} /> : null}
+      {shown.length === 0 ? <Txt color={C.textDim}>Nothing you&apos;ve logged matches that.</Txt> : null}
+      {shown.map(({ meal: m, times }) => (
+        <Card key={m.id} onPress={() => onPick(formFromMeal(m))} style={{ flexDirection: 'row', alignItems: 'center', gap: Space.md, padding: Space.md }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Txt numberOfLines={1} style={{ fontWeight: '600' }}>{m.name}</Txt>
+            <Txt variant="caption" color={C.textDim} numberOfLines={1}>
+              {`${fmt(m.calories)} kcal · P ${Math.round(m.protein)}g · C ${Math.round(m.carbs)}g · F ${Math.round(m.fat)}g${times > 1 ? ` · had ${times}×` : ''}`}
+            </Txt>
+          </View>
+          <IconButton icon="plus" label={`Log ${m.name}`} bg={C.accent} color="#fff" onPress={() => !busy && onLog(m)} />
+        </Card>
       ))}
+      <Txt variant="caption" color={C.textFaint} style={{ textAlign: 'center' }}>+ logs it as it was · tap a food to change it first</Txt>
     </View>
   );
 }

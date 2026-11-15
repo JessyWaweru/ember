@@ -1,19 +1,24 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { dialog } from '@/components/dialog';
 import { HabitCard } from '@/components/habit-card';
+import { Rise } from '@/components/motion';
 import { PauseBanner } from '@/components/pause-banner';
-import { Button, Empty, IconButton, PageHeader, Ring, Row, Screen, Txt } from '@/components/ui';
+import { Button, Card, Empty, Glow, IconButton, PageHeader, Ring, Screen, Txt } from '@/components/ui';
+import { WeekStrip } from '@/components/week-strip';
 import { C, Space } from '@/constants/theme';
-import { addDays, fromDateKey, prettyDay, todayKey, WEEKDAY_LETTERS, weekday } from '@/lib/dates';
+import { prettyDay, weekday } from '@/lib/dates';
 import { currentPauses, dayCredit, dayStatus, logsByDate, perfectDayStreak, SECTIONS } from '@/lib/habits';
 import { useHabitData } from '@/lib/use-habit-data';
+import { useToday } from '@/lib/use-today';
 
 export default function Habits() {
-  const today = todayKey();
-  const [date, setDate] = useState(today);
+  const today = useToday();
+  // null = "follow today", so the screen moves on to the new day by itself after midnight.
+  const [picked, setPicked] = useState<string | null>(null);
+  const date = picked ?? today;
   const { habits, logs, pauses, pausesReady, isPending } = useHabitData();
 
   const maps = useMemo(() => new Map(habits.map((h) => [h.id, logsByDate(h.id, logs)])), [habits, logs]);
@@ -31,12 +36,12 @@ export default function Habits() {
     return credits.length ? credits.reduce((a, b) => a + b, 0) / credits.length : 0;
   };
 
-  const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
   const todays = habits
     .map((h) => ({ h, s: dayStatus(h, maps.get(h.id)?.get(date), date) }))
     .filter(({ h, s }) => s !== 'off' || h.days.includes(weekday(date)));
   const doneCount = todays.filter((x) => x.s === 'done').length;
   const countable = todays.filter((x) => x.s !== 'skipped').length;
+  const perfectDay = countable > 0 && doneCount === countable;
   const dayPct = countable
     ? todays.filter((x) => x.s !== 'skipped').reduce((sum, { h, s }) => sum + dayCredit(h, maps.get(h.id)?.get(date), s), 0) / countable
     : 0;
@@ -50,39 +55,35 @@ export default function Habits() {
         color={C.habit}
         right={
           <>
-            <IconButton icon="chart" onPress={() => router.push('/habits-stats')} />
-            <IconButton icon="list" onPress={() => router.push('/habits-manage')} />
-            <IconButton icon="plus" bg={C.habit} color="#0B0B0D" onPress={() => router.push('/habit-edit')} />
+            <IconButton icon="chart" label="Habit stats" onPress={() => router.push('/habits-stats')} />
+            <IconButton icon="list" label="Manage habits" onPress={() => router.push('/habits-manage')} />
+            <IconButton icon="plus" label="New habit" bg={C.habit} color="#0B0B0D" onPress={() => router.push('/habit-edit')} />
           </>
         }
       />
 
       <PauseBanner pauses={currentPauses(pauses)} habits={habits} />
 
-      {/* week strip */}
-      <Row style={{ justifyContent: 'space-between' }}>
-        {week.map((d) => {
-          const active = d === date;
-          return (
-            <Pressable key={d} onPress={() => setDate(d)} style={{ alignItems: 'center', gap: 4 }}>
-              <Txt variant="caption" color={active ? C.text : C.textDim} style={{ fontWeight: '700', fontSize: 11 }}>
-                {WEEKDAY_LETTERS[weekday(d)]}
-              </Txt>
-              <Ring size={40} stroke={3.5} progress={progressOn(d)} color={C.habit} track={active ? C.border : C.cardHigh}>
-                <Txt variant="caption" style={{ fontWeight: active ? '800' : '500' }} color={active ? C.text : C.textDim}>
-                  {String(fromDateKey(d).getDate())}
-                </Txt>
-              </Ring>
-            </Pressable>
-          );
-        })}
-      </Row>
+      <WeekStrip date={date} today={today} onChange={(d) => setPicked(d === today ? null : d)} color={C.habit} mark={(d) => ({ progress: progressOn(d) })} />
 
-      {habits.length > 0 ? (
-        <Txt color={C.textDim}>
-          {`${prettyDay(date)} · ${countable ? Math.round(dayPct * 100) : 0}% done`}
-          {countable > 0 && doneCount === countable ? '  ✨ Perfect day!' : ''}
-        </Txt>
+      {habits.length > 0 && countable > 0 ? (
+        <Rise>
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: Space.lg }}>
+            <Glow color={C.habit} opacity={perfectDay ? 0.3 : 0.16} />
+            <Ring size={76} stroke={8} progress={dayPct} color={C.habit}>
+              <Txt variant="label" style={{ fontVariant: ['tabular-nums'] }}>{`${Math.round(dayPct * 100)}%`}</Txt>
+            </Ring>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Txt variant="caption" color={C.habit} style={{ fontWeight: '800', letterSpacing: 1.5 }}>{prettyDay(date).toUpperCase()}</Txt>
+              <Txt variant="heading">{perfectDay ? 'Perfect day ✨' : `${doneCount} of ${countable} done`}</Txt>
+              <Txt variant="caption" color={C.textDim}>
+                {perfectDay
+                  ? perfect > 1 ? `${perfect} perfect days in a row.` : 'Every habit done. That’s how streaks start.'
+                  : `${countable - doneCount} to go${perfect > 0 ? ` to keep ${perfect} perfect day${perfect === 1 ? '' : 's'} alive` : ''}.`}
+              </Txt>
+            </View>
+          </Card>
+        </Rise>
       ) : null}
 
       {!isPending && habits.length === 0 ? (

@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import { DialogHost } from '@/components/dialog';
 import { EmberGate } from '@/components/ember-gate';
 import { EmberLoader } from '@/components/ember-loader';
+import { ToastHost } from '@/components/toast';
 import { C } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
 
@@ -74,7 +75,7 @@ function RootStack() {
           <Stack.Screen name="add-meal" options={sheet} />
           <Stack.Screen name="log-workout" options={sheet} />
           <Stack.Screen name="habit-edit" options={sheet} />
-          <Stack.Screen name="weight" options={{ ...sheet, sheetAllowedDetents: [0.5] }} />
+          <Stack.Screen name="weight" options={sheet} />
           <Stack.Screen name="goals" options={sheet} />
           <Stack.Screen name="habit-pause" options={sheet} />
           <Stack.Screen name="habit/[id]" options={detailHeader} />
@@ -95,6 +96,7 @@ export default function RootLayout() {
         <ThemeProvider value={theme}>
           <StatusBar style="light" />
           <RootStack />
+          <ToastHost />
           <DialogHost />
         </ThemeProvider>
       </AuthProvider>
