@@ -106,7 +106,7 @@ export default function HabitsStats() {
   if (isPending) return <Loading />;
   if (habits.length === 0) {
     return (
-      <Screen back>
+      <Screen tint={C.habit} back>
         <Empty icon="📊" title="No stats yet" body="Add a habit and your numbers start here." />
       </Screen>
     );
@@ -124,7 +124,7 @@ export default function HabitsStats() {
   const worst = weekdays.reduce((b, w, i) => (w.rate !== null && w.rate < (weekdays[b].rate ?? 2) ? i : b), 0);
 
   return (
-    <Screen back>
+    <Screen tint={C.habit} back>
       <PageHeader kicker="THE NUMBERS" title="Habit stats" tagline="Where you’re consistent, and where you slip." color={C.habit} />
 
       <Row gap={Space.md}>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { View, type GestureResponderEvent, type ViewStyle } from 'react-native';
-import Svg, { Circle, Line, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import { C, Space } from '@/constants/theme';
 import { addDays, fromDateKey, prettyDay, todayKey } from '@/lib/dates';
@@ -60,6 +60,8 @@ export function WeightChart({ weights, goalKg }: { weights: WeightLog[]; goalKg:
   const y = (v: number) => PAD_Y + (1 - (v - lo) / (hi - lo)) * (H - PAD_Y * 2);
 
   const path = points.map((p, i) => `${i ? 'L' : 'M'} ${x(p.log_date).toFixed(1)} ${y(p.weight_kg).toFixed(1)}`).join(' ');
+  // The same line closed down to the baseline, filled with a fade: the trend reads as a shape, not just a thread.
+  const area = points.length > 1 ? `${path} L ${x(last.log_date).toFixed(1)} ${H} L ${x(first.log_date).toFixed(1)} ${H} Z` : '';
   const shown = sel !== null && points[sel] ? points[sel] : last;
   const change = first && last ? last.weight_kg - first.weight_kg : 0;
   const weeks = first && last ? (dayNum(last.log_date) - dayNum(first.log_date)) / 7 : 0;
@@ -76,7 +78,7 @@ export function WeightChart({ weights, goalKg }: { weights: WeightLog[]; goalKg:
 
   return (
     <View style={{ gap: Space.md }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <Segmented value={range} onChange={(r) => { setRange(r); setSel(null); }} options={RANGES} />
+      <Segmented color={C.fat} value={range} onChange={(r) => { setRange(r); setSel(null); }} options={RANGES} />
 
       {points.length === 0 ? (
         <Txt color={C.textDim}>No weigh-ins in this range.</Txt>
@@ -84,7 +86,7 @@ export function WeightChart({ weights, goalKg }: { weights: WeightLog[]; goalKg:
         <>
           <View style={{ gap: 2 }}>
             <Txt>
-              <Txt variant="label">{kg(shown.weight_kg)}</Txt>
+              <Txt variant="num" style={{ fontSize: 20 }}>{kg(shown.weight_kg)}</Txt>
               <Txt color={C.textDim}>{`  ·  ${day(shown.log_date)}`}</Txt>
             </Txt>
             {shown !== first ? (
@@ -109,20 +111,27 @@ export function WeightChart({ weights, goalKg }: { weights: WeightLog[]; goalKg:
                 onResponderMove={pickAt}>
                 <View pointerEvents="none">
                   <Svg width={plotW} height={H}>
+                    <Defs>
+                      <LinearGradient id="weightFill" x1="0" y1="0" x2="0" y2="1">
+                        <Stop offset="0" stopColor={C.fat} stopOpacity={0.32} />
+                        <Stop offset="1" stopColor={C.fat} stopOpacity={0} />
+                      </LinearGradient>
+                    </Defs>
                     {[hi - 0.5, lo + 0.5].map((v) => (
-                      <Line key={v} x1={0} x2={plotW} y1={y(v)} y2={y(v)} stroke={C.border} strokeWidth={1} />
+                      <Line key={v} x1={0} x2={plotW} y1={y(v)} y2={y(v)} stroke="rgba(255,255,255,0.08)" strokeWidth={1} />
                     ))}
+                    {area ? <Path d={area} fill="url(#weightFill)" /> : null}
                     {goalNear ? (
                       <Line x1={0} x2={plotW} y1={y(goalKg!)} y2={y(goalKg!)} stroke={C.burn} strokeWidth={1.5} strokeDasharray="5 4" />
                     ) : null}
                     {sel !== null ? (
                       <Line x1={x(shown.log_date)} x2={x(shown.log_date)} y1={0} y2={H} stroke={C.textFaint} strokeWidth={1} strokeDasharray="3 3" />
                     ) : null}
-                    <Path d={path} stroke={C.fat} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+                    <Path d={path} stroke={C.fat} strokeWidth={2.5} fill="none" strokeLinejoin="round" strokeLinecap="round" />
                     {points.length <= MAX_DOTS || sel !== null
                       ? points.map((p) =>
                           points.length <= MAX_DOTS || p === shown ? (
-                            <Circle key={p.id} cx={x(p.log_date)} cy={y(p.weight_kg)} r={p === shown ? 6 : 4} fill={C.fat} stroke={C.card} strokeWidth={2} />
+                            <Circle key={p.id} cx={x(p.log_date)} cy={y(p.weight_kg)} r={p === shown ? 6 : 3.5} fill={p === shown ? '#FFFFFF' : C.fat} stroke={p === shown ? C.fat : C.bg} strokeWidth={p === shown ? 3 : 2} />
                           ) : null
                         )
                       : null}
@@ -138,20 +147,20 @@ export function WeightChart({ weights, goalKg }: { weights: WeightLog[]; goalKg:
           </Row>
 
           {points.length > 1 ? (
-            <Row gap={Space.xl}>
+            <Row gap={Space.lg} style={{ flexWrap: 'wrap', rowGap: Space.sm }}>
               <View>
-                <Txt variant="label">{signed(change)}</Txt>
+                <Txt variant="num">{signed(change)}</Txt>
                 <Txt variant="caption" color={C.textDim}>change in range</Txt>
               </View>
               {weeks >= 1 ? (
                 <View>
-                  <Txt variant="label">{`${signed(change / weeks)}/wk`}</Txt>
+                  <Txt variant="num">{`${signed(change / weeks)}/wk`}</Txt>
                   <Txt variant="caption" color={C.textDim}>average pace</Txt>
                 </View>
               ) : null}
               {goalKg !== null ? (
                 <View>
-                  <Txt variant="label">{signed(goalKg - last.weight_kg).replace(/^[+−±]/, '')}</Txt>
+                  <Txt variant="num">{signed(goalKg - last.weight_kg).replace(/^[+−±]/, '')}</Txt>
                   <Txt variant="caption" color={C.textDim}>{`to goal (${kg(goalKg)})`}</Txt>
                 </View>
               ) : null}

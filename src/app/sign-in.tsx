@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { dialog } from '@/components/dialog';
 import { Button, Field, Segmented, Txt } from '@/components/ui';
-import { C, Space } from '@/constants/theme';
+import { C, glowShadow, gradient, Space } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
 
 export default function SignIn() {
@@ -39,11 +39,26 @@ export default function SignIn() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+      {/* the ember's light, falling from the top of the page */}
+      <View
+        pointerEvents="none"
+        style={[
+          { position: 'absolute', top: 0, left: 0, right: 0, height: 520 },
+          gradient(`radial-gradient(ellipse 90% 60% at 50% 8%, ${C.accent}59 0%, ${C.accent}1F 40%, ${C.accent}00 100%)`),
+        ]}
+      />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <View style={{ flex: 1, justifyContent: 'center', padding: Space.xl, gap: Space.lg }}>
-          <View style={{ gap: Space.xs, marginBottom: Space.xl }}>
-            <Txt style={{ fontSize: 56 }}>🔥</Txt>
-            <Txt variant="title" style={{ fontSize: 36 }}>Ember</Txt>
+        <View style={{ flex: 1, justifyContent: 'center', padding: Space.xl, gap: Space.lg, maxWidth: 480, width: '100%', alignSelf: 'center' }}>
+          <View style={{ gap: Space.md, marginBottom: Space.lg }}>
+            <View
+              style={[
+                { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
+                gradient('radial-gradient(circle at 50% 45%, #FFF6D5 0%, #FFC15E 28%, #FF6B2C 62%, #9A2A08 100%)'),
+                glowShadow(C.accent, 30, 0.8),
+              ]}
+            />
+            <Txt variant="kicker" color={C.accent} style={{ marginTop: Space.md }}>Ember</Txt>
+            <Txt variant="display" style={{ fontSize: 32, lineHeight: 40 }}>Everything you track is fuel.</Txt>
             <Txt color={C.textDim}>Calories, training and habits — synced to your account, on every phone.</Txt>
           </View>
 

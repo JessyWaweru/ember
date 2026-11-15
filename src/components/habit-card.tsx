@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import { dialog } from '@/components/dialog';
-import { C, Radius, Space } from '@/constants/theme';
+import { C, glowShadow, gradient, Radius, Space } from '@/constants/theme';
 import { useSetHabitLog } from '@/lib/data';
 import { addDays, prettyDay, WEEKDAY_LETTERS, weekday } from '@/lib/dates';
 import { autoLabel, dayStatus, habitStats, type DayStatus } from '@/lib/habits';
@@ -122,20 +122,17 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
     <Pressable
       onPress={() => router.push({ pathname: '/habit/[id]', params: { id: habit.id } })}
       onLongPress={menu}
-      style={({ pressed }) => ({
-        // Every card wears its habit's colour: a soft wash, and a border that brightens once it's done.
-        backgroundColor: habit.color + '14',
-        borderRadius: Radius.md,
-        padding: Space.md,
-        borderWidth: 1,
-        borderColor: habit.color + (done ? 'AA' : '55'),
-        ...pressFx(pressed, 0.985),
-        opacity: pressed ? 0.85 : status === 'skipped' ? (pause ? 0.8 : 0.6) : 1,
-      })}>
+      style={({ pressed }) => [
+        // Every card wears its habit's colour: a wash from one corner, and an edge that brightens once it's done.
+        { backgroundColor: C.glass, borderRadius: Radius.md, padding: Space.md + 2, borderWidth: 1, borderColor: habit.color + (done ? '99' : '3D') },
+        gradient(`linear-gradient(140deg, ${habit.color}${done ? '38' : '24'} 0%, ${habit.color}0A 50%, rgba(255,255,255,0) 85%)`),
+        pressFx(pressed, 0.985),
+        { opacity: pressed ? 0.85 : status === 'skipped' ? (pause ? 0.8 : 0.6) : 1 },
+      ]}>
       <Row gap={Space.md}>
         <View
           style={{
-            width: 44, height: 44, borderRadius: 14, backgroundColor: habit.color + '26',
+            width: 46, height: 46, borderRadius: 15, backgroundColor: habit.color + '26', borderWidth: 1, borderColor: habit.color + '40',
             alignItems: 'center', justifyContent: 'center',
           }}>
           <Txt style={{ fontSize: 22 }}>{habit.emoji}</Txt>
@@ -146,11 +143,21 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
             {habit.name}
           </Txt>
           <Row gap={Space.sm} style={{ flexWrap: 'wrap', rowGap: 2 }}>
-            {stats.current > 0 ? <Txt variant="caption" color={C.accent} style={{ fontWeight: '700' }}>{`🔥 ${stats.current}`}</Txt> : null}
+            {stats.current > 0 ? (
+              <Row gap={3}>
+                <Icon name="flame" size={13} color={C.accent} />
+                <Txt variant="caption" color={C.accent} style={{ fontWeight: '800', fontVariant: ['tabular-nums'] }}>{stats.current}</Txt>
+              </Row>
+            ) : null}
             {counted ? <Txt variant="caption" color={C.textDim}>{`${count}/${habit.target_count}`}</Txt> : null}
             {habit.kind === 'bad' ? <Txt variant="caption" color={C.textDim}>{status === 'failed' ? 'Slipped' : 'Clean'}</Txt> : null}
             {status === 'skipped' && !pause ? <Txt variant="caption" color={C.textDim}>Skipped</Txt> : null}
-            {habit.auto && !pause ? <Txt variant="caption" color={C.textFaint}>{`⚡ Auto · ${autoLabel(habit.auto).toLowerCase()}`}</Txt> : null}
+            {habit.auto && !pause ? (
+              <Row gap={3}>
+                <Icon name="bolt" size={12} color={C.textFaint} />
+                <Txt variant="caption" color={C.textFaint} style={{ fontSize: 12 }}>{`Auto · ${autoLabel(habit.auto).toLowerCase()}`}</Txt>
+              </Row>
+            ) : null}
           </Row>
           {pause ? (
             <Txt variant="caption" color={C.carbs} numberOfLines={1} style={{ fontWeight: '700' }}>{`⏸ Paused · ${pause.reason}`}</Txt>
@@ -162,8 +169,8 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
                 <View key={d} style={{ alignItems: 'center', gap: 2 }}>
                   <View
                     style={{
-                      width: 14, height: 14, borderRadius: 4, backgroundColor: statusColor(s, habit.color),
-                      borderWidth: isBlank(s) ? 1 : 0, borderColor: habit.color + '66', opacity: s === 'off' ? 0.35 : 1,
+                      width: 15, height: 15, borderRadius: 5, backgroundColor: statusColor(s, habit.color),
+                      borderWidth: isBlank(s) ? 1 : 0, borderColor: habit.color + '59', opacity: s === 'off' ? 0.35 : 1,
                     }}
                   />
                   <Txt style={{ fontSize: 8, color: C.textFaint }}>{WEEKDAY_LETTERS[weekday(d)]}</Txt>
@@ -175,24 +182,28 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
 
         <Pressable onPress={press} onLongPress={menu} hitSlop={10} style={({ pressed }) => pressFx(pressed, 0.88)}>
           {counted && !done ? (
-            <Ring size={46} stroke={5} progress={count / habit.target_count} color={habit.color}>
+            <Ring size={48} stroke={5} progress={count / habit.target_count} color={habit.color} glow>
               <Icon name="plus" size={18} color={habit.color} />
             </Ring>
           ) : (
             <View
-              style={{
-                width: 46, height: 46, borderRadius: 23,
-                backgroundColor: status === 'failed' ? C.danger : done ? habit.color : 'transparent',
-                borderWidth: done || status === 'failed' ? 0 : 2,
-                borderColor: C.border,
-                alignItems: 'center', justifyContent: 'center',
-              }}>
+              style={[
+                {
+                  width: 48, height: 48, borderRadius: 24,
+                  backgroundColor: status === 'failed' ? C.danger : done ? habit.color : 'rgba(255,255,255,0.04)',
+                  borderWidth: done || status === 'failed' ? 0 : 1.5,
+                  borderColor: C.lineStrong,
+                  alignItems: 'center', justifyContent: 'center',
+                },
+                // A finished habit's button glows in its own colour.
+                done && !pause && glowShadow(habit.color, 10, 0.6),
+              ]}>
               {pause ? (
                 <Icon name="pause" size={18} color={C.carbs} />
               ) : habit.kind === 'bad' ? (
-                <Txt style={{ fontSize: 18 }}>{status === 'failed' ? '✗' : '🛡️'}</Txt>
+                <Icon name={status === 'failed' ? 'close' : 'shield'} size={20} color={status === 'failed' ? '#fff' : C.ink} />
               ) : (
-                <Icon name="check" size={20} color={done ? '#0B0B0D' : C.textFaint} />
+                <Icon name="check" size={21} color={done ? C.ink : C.textFaint} />
               )}
             </View>
           )}

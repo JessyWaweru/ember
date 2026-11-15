@@ -5,8 +5,8 @@ import { Pressable, View } from 'react-native';
 import { MealRow } from '@/components/meal-row';
 import { pressFx, Rise } from '@/components/motion';
 import { WeightChart } from '@/components/weight-chart';
-import { Bar, Button, Card, fmt, Icon, PageHeader, Row, Screen, Segmented, Stat, tap, Txt } from '@/components/ui';
-import { C, Space } from '@/constants/theme';
+import { Bar, Button, Card, Divider, fmt, Icon, IconTile, PageHeader, Pill, Row, Screen, Segmented, Stat, tap, Txt } from '@/components/ui';
+import { C, glowShadow, gradient, Heat, Space } from '@/constants/theme';
 import { useMealsRange, useProfile, useWeights } from '@/lib/data';
 import { addDays, dateRange, fromDateKey, prettyDay } from '@/lib/dates';
 import type { Meal } from '@/lib/types';
@@ -28,21 +28,20 @@ function CaloriesChart({ days, totals, goal, budgetOn, selected, onSelect }: {
   return (
     <View style={{ gap: Space.sm }}>
       <Row style={{ justifyContent: 'space-between' }}>
-        <Txt color={C.textDim}>
-          <Txt style={{ fontWeight: '700' }}>{`${fmt(had)} kcal`}</Txt>
-          {`  ·  ${prettyDay(selected)}`}
-        </Txt>
-        {had ? (
-          <Txt variant="caption" color={diff < 0 ? C.danger : C.burn} style={{ fontWeight: '700' }}>
-            {diff < 0 ? `${fmt(-diff)} over` : `${fmt(diff)} under`}
+        <View style={{ gap: 2 }}>
+          <Txt variant="caption" color={C.textDim} style={{ fontSize: 12 }}>{prettyDay(selected)}</Txt>
+          <Txt variant="num">
+            {fmt(had)}
+            <Txt variant="caption" color={C.textFaint} style={{ fontWeight: '600' }}> kcal</Txt>
           </Txt>
-        ) : null}
+        </View>
+        {had ? <Pill label={diff < 0 ? `${fmt(-diff)} over` : `${fmt(diff)} under`} color={diff < 0 ? C.danger : C.burn} /> : null}
       </Row>
       <View style={{ height: CHART_H, flexDirection: 'row', alignItems: 'flex-end', gap: days.length > 31 ? 1 : 2 }}>
         {/* goal reference line */}
         <View
           pointerEvents="none"
-          style={{ position: 'absolute', left: 0, right: 0, bottom: goalY, borderTopWidth: 1, borderStyle: 'dashed', borderColor: C.textFaint }}
+          style={{ position: 'absolute', left: 0, right: 0, bottom: goalY, borderTopWidth: 1, borderStyle: 'dashed', borderColor: C.lineStrong }}
         />
         {days.map((d) => {
           const v = totals.get(d) ?? 0;
@@ -51,14 +50,19 @@ function CaloriesChart({ days, totals, goal, budgetOn, selected, onSelect }: {
             // The hit target is the full column height, not just the bar.
             <Pressable key={d} onPress={() => onSelect(d)} style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
               <View
-                style={{
-                  height: Math.max(v ? 3 : 0, (v / max) * CHART_H),
-                  borderTopLeftRadius: 4,
-                  borderTopRightRadius: 4,
-                  // A day over its budget shows red, so a glance tells you how the stretch went.
-                  backgroundColor: v > budgetOn(d) ? C.danger : C.accent,
-                  opacity: active ? 1 : 0.5,
-                }}
+                style={[
+                  { height: Math.max(v ? 4 : 0, (v / max) * CHART_H), borderRadius: days.length > 31 ? 2 : 6 },
+                  // The picked day burns at full heat; the rest sit back. A day over its budget is red either way,
+                  // so a glance tells you how the stretch went.
+                  active
+                    ? [
+                        v > budgetOn(d)
+                          ? gradient(`linear-gradient(180deg, #FF8A7A 0%, ${C.danger} 100%)`)
+                          : gradient(`linear-gradient(180deg, ${Heat[0]} 0%, ${Heat[1]} 55%, ${Heat[2]} 100%)`),
+                        glowShadow(v > budgetOn(d) ? C.danger : C.accent, 10, 0.55),
+                      ]
+                    : { backgroundColor: v > budgetOn(d) ? C.danger + '8C' : C.accent + '59' },
+                ]}
               />
             </Pressable>
           );
@@ -72,6 +76,16 @@ function CaloriesChart({ days, totals, goal, budgetOn, selected, onSelect }: {
         ))}
       </Row>
       <Txt variant="caption" color={C.textFaint}>{`Dashed line: ${fmt(goal)} kcal goal. Red: over that day's budget. Tap a bar for that day.`}</Txt>
+    </View>
+  );
+}
+
+function Tile({ label, value, unit, color }: { label: string; value: string; unit: string; color?: string }) {
+  return (
+    <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+      <Txt variant="caption" color={C.textDim} style={{ fontSize: 12, fontWeight: '600' }}>{label}</Txt>
+      <Txt variant="title" color={color} style={{ fontSize: 21, fontVariant: ['tabular-nums'] }}>{value}</Txt>
+      <Txt style={{ fontSize: 11, fontWeight: '600' }} color={C.textFaint}>{unit}</Txt>
     </View>
   );
 }
@@ -123,9 +137,10 @@ export default function History() {
   const open = picked === undefined ? listed[0] ?? null : picked;
 
   return (
-    <Screen tabs>
-      <PageHeader kicker="LOOK BACK" title="History" tagline="Every meal, every trend, every kilo." color={C.fat} />
+    <Screen tabs tint={C.fat}>
+      <PageHeader kicker="Look back" title="History" tagline="Every meal, every trend, every kilo." color={C.fat} />
       <Segmented
+        color={C.fat}
         value={span}
         onChange={(v) => {
           setSpan(v);
@@ -137,23 +152,14 @@ export default function History() {
 
       <Rise>
         <Card style={{ gap: Space.lg }}>
-          <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <View>
-              <Txt variant="caption" color={C.textDim}>Daily average</Txt>
-              <Txt variant="title" style={{ fontVariant: ['tabular-nums'] }}>{fmt(avg)}</Txt>
-            </View>
-            <View style={{ alignItems: 'center' }}>
-              <Txt variant="caption" color={C.textDim}>On budget</Txt>
-              <Txt variant="title" style={{ fontVariant: ['tabular-nums'] }}>
-                {onBudget}
-                <Txt variant="heading" color={C.textDim}>{`/${logged.length}`}</Txt>
-              </Txt>
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Txt variant="caption" color={C.textDim}>Burned</Txt>
-              <Txt variant="title" color={C.burn} style={{ fontVariant: ['tabular-nums'] }}>{fmt(burned)}</Txt>
-            </View>
+          <Row style={{ alignItems: 'flex-start' }} gap={0}>
+            <Tile label="Daily average" value={fmt(avg)} unit="kcal" />
+            <View style={{ width: 1, alignSelf: 'stretch', backgroundColor: C.line }} />
+            <Tile label="On budget" value={String(onBudget)} unit={`of ${logged.length} days`} color={onBudget === logged.length && logged.length ? C.burn : undefined} />
+            <View style={{ width: 1, alignSelf: 'stretch', backgroundColor: C.line }} />
+            <Tile label="Burned" value={fmt(burned)} unit="kcal" color={C.burn} />
           </Row>
+          <Divider />
           <CaloriesChart
             days={days}
             totals={totals}
@@ -166,8 +172,9 @@ export default function History() {
             }}
           />
           {logged.length ? (
-            <View style={{ gap: Space.sm }}>
-              <Txt variant="caption" color={C.textDim} style={{ fontWeight: '700', letterSpacing: 1 }}>AVERAGE DAY</Txt>
+            <View style={{ gap: Space.md }}>
+              <Divider />
+              <Txt variant="kicker" color={C.textDim}>Average day</Txt>
               <Row gap={Space.lg}>
                 <MacroAvg label="Protein" value={perDay((m) => m.protein)} goal={profile.protein_goal} color={C.protein} />
                 <MacroAvg label="Carbs" value={perDay((m) => m.carbs)} goal={profile.carbs_goal} color={C.carbs} />
@@ -181,8 +188,9 @@ export default function History() {
 
       <Rise delay={60}>
         <Card style={{ gap: Space.sm }}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Txt variant="heading">⚖️ Weight</Txt>
+          <Row gap={Space.md}>
+            <IconTile icon="scale" color={C.fat} />
+            <Txt variant="heading" style={{ flex: 1 }}>Weight</Txt>
             <Button small variant="secondary" title="+ Log" onPress={() => router.push('/weight')} />
           </Row>
           {weights.length ? (
@@ -194,7 +202,7 @@ export default function History() {
       </Rise>
 
       {listed.length ? (
-        <Txt variant="caption" color={C.textDim} style={{ fontWeight: '700', letterSpacing: 1, marginTop: Space.sm }}>DAY BY DAY</Txt>
+        <Txt variant="kicker" color={C.textDim} style={{ marginTop: Space.sm }}>Day by day</Txt>
       ) : null}
       {listed.slice(0, shown).map((d) => {
         const had = totals.get(d) ?? 0;
@@ -206,7 +214,7 @@ export default function History() {
               <Row style={{ justifyContent: 'space-between' }}>
                 <Txt style={{ fontWeight: '700' }}>{prettyDay(d)}</Txt>
                 <Row gap={Space.sm}>
-                  <Txt color={had > cap ? C.danger : C.text} style={{ fontWeight: '700', fontVariant: ['tabular-nums'] }}>{fmt(had)}</Txt>
+                  <Txt variant="num" color={had > cap ? C.danger : C.text} style={{ fontSize: 14 }}>{fmt(had)}</Txt>
                   <Txt variant="caption" color={C.textDim} style={{ fontVariant: ['tabular-nums'] }}>{`/ ${fmt(cap)}`}</Txt>
                   <View style={{ transform: [{ rotate: isOpen ? '90deg' : '0deg' }] }}>
                     <Icon name="chevronRight" size={12} color={C.textFaint} />

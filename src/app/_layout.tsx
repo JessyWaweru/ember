@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -8,8 +9,9 @@ import { Platform } from 'react-native';
 import { DialogHost } from '@/components/dialog';
 import { EmberGate } from '@/components/ember-gate';
 import { EmberLoader } from '@/components/ember-loader';
+import { QuickAddHost } from '@/components/quick-add';
 import { ToastHost } from '@/components/toast';
-import { C } from '@/constants/theme';
+import { C, Fonts } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
 
 SplashScreen.preventAutoHideAsync();
@@ -38,8 +40,32 @@ const detailHeader = {
   headerTintColor: C.text,
 };
 
+// The app's two typefaces, trimmed to Latin characters and bundled (assets/fonts), so nothing loads from elsewhere.
+// Each family registers its weights under one name, so a style's fontWeight picks the right cut.
+const FONTS = [
+  {
+    fontFamily: Fonts.display,
+    fontDefinitions: [
+      { path: require('../../assets/fonts/Unbounded-500Medium.ttf'), weight: 500 },
+      { path: require('../../assets/fonts/Unbounded-700Bold.ttf'), weight: 700 },
+    ],
+  },
+  {
+    fontFamily: Fonts.body,
+    fontDefinitions: [
+      { path: require('../../assets/fonts/PlusJakartaSans-500Medium.ttf'), weight: 500 },
+      { path: require('../../assets/fonts/PlusJakartaSans-600SemiBold.ttf'), weight: 600 },
+      { path: require('../../assets/fonts/PlusJakartaSans-700Bold.ttf'), weight: 700 },
+      { path: require('../../assets/fonts/PlusJakartaSans-800ExtraBold.ttf'), weight: 800 },
+    ],
+  },
+];
+
 function RootStack() {
-  const { session, loading } = useAuth();
+  const { session, loading: authLoading } = useAuth();
+  // If a font fails to load the app still opens, in the system font.
+  const [fontsReady, fontError] = useFonts(FONTS);
+  const loading = authLoading || !(fontsReady || fontError);
   const userId = session?.user.id;
   // Each launch opens on the ember gate; the app loads underneath while it waits to be thrown.
   const [lit, setLit] = useState(false);
@@ -78,6 +104,7 @@ function RootStack() {
           <Stack.Screen name="weight" options={sheet} />
           <Stack.Screen name="goals" options={sheet} />
           <Stack.Screen name="habit-pause" options={sheet} />
+          <Stack.Screen name="me" options={detailHeader} />
           <Stack.Screen name="habit/[id]" options={detailHeader} />
           <Stack.Screen name="habits-stats" options={detailHeader} />
           <Stack.Screen name="habits-manage" options={detailHeader} />
@@ -96,6 +123,7 @@ export default function RootLayout() {
         <ThemeProvider value={theme}>
           <StatusBar style="light" />
           <RootStack />
+          <QuickAddHost />
           <ToastHost />
           <DialogHost />
         </ThemeProvider>

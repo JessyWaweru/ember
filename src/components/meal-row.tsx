@@ -17,15 +17,15 @@ export function MealRow({ meal }: { meal: Meal }) {
       // Deletes straight away; the toast that follows can undo it.
       onLongPress={() => (tap(), actions.del(meal))}
       style={({ pressed }) => pressFx(pressed, 0.99)}>
-      <Row style={{ justifyContent: 'space-between', paddingVertical: Space.sm }}>
+      <Row style={{ justifyContent: 'space-between', paddingVertical: Space.sm + 2, borderTopWidth: 1, borderTopColor: C.line }} gap={Space.md}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Txt numberOfLines={1} style={{ fontWeight: '600' }}>{meal.name}</Txt>
-          <Txt variant="caption" color={C.textDim}>
+          <Txt numberOfLines={1} style={{ fontWeight: '700' }}>{meal.name}</Txt>
+          <Txt variant="caption" color={C.textDim} style={{ fontSize: 12 }}>
             {`P ${Math.round(meal.protein)}g · C ${Math.round(meal.carbs)}g · F ${Math.round(meal.fat)}g`}
             {meal.servings !== 1 ? ` · ×${meal.servings}` : ''}
           </Txt>
         </View>
-        <Txt style={{ fontWeight: '700', fontVariant: ['tabular-nums'] }}>{fmt(meal.calories)}</Txt>
+        <Txt variant="num" style={{ fontSize: 14 }}>{fmt(meal.calories)}</Txt>
       </Row>
     </Pressable>
   );

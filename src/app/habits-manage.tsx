@@ -66,7 +66,7 @@ export default function HabitsManage() {
   };
 
   return (
-    <Screen back>
+    <Screen tint={C.habit} back>
       <PageHeader kicker="YOUR LINEUP" title="Manage habits" tagline="Everything you’re building and breaking, in one list." color={C.habit} />
 
       <Button title="+ New habit" color={C.habit} onPress={() => router.push('/habit-edit')} />

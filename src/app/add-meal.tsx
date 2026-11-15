@@ -93,7 +93,7 @@ export default function AddMeal() {
 
   if (params.id && !existing) {
     return (
-      <Screen>
+      <Screen tint={C.accent}>
         <SheetHeader title="Edit food" />
         {meals.isPending ? <ActivityIndicator color={C.accent} /> : <Txt color={C.textDim}>This entry no longer exists.</Txt>}
       </Screen>
@@ -101,7 +101,7 @@ export default function AddMeal() {
   }
 
   return (
-    <Screen>
+    <Screen tint={C.accent}>
       <SheetHeader title={existing ? 'Edit food' : 'Log food'} subtitle={date === todayKey() ? undefined : `For ${prettyDay(date)}`} />
       <Segmented value={mealType} onChange={setMealType} options={MEAL_TYPES.map((m) => ({ value: m.type, label: m.label }))} />
       <Row gap={Space.sm}>
@@ -109,7 +109,7 @@ export default function AddMeal() {
           ['manual', 'Type it'],
           ['recent', 'Recent'],
           ['search', 'Search'],
-          ['photo', '📷 Photo'],
+          ['photo', 'Photo'],
         ] as const).map(([value, label]) => (
           <Chip key={value} label={label} active={tab === value} onPress={() => setTab(value)} />
         ))}
@@ -230,7 +230,7 @@ function PhotoTab({ onPick }: { onPick: (f: Form) => void }) {
           AI spots each food, estimates its portion, and Ember works out the calories (from USDA data where it can). You check it before saving.
         </Txt>
         <Field label="Note for the AI (optional)" placeholder="e.g. cooked in butter, no sugar, half eaten" value={hint} onChangeText={setHint} />
-        <Button title="📷  Take photo" onPress={() => snap('camera')} />
+        <Button title="Take photo" onPress={() => snap('camera')} />
         <Button title="Choose from library" variant="secondary" onPress={() => snap('library')} />
         {error ? <Txt color={C.danger}>{error}</Txt> : null}
         <Txt variant="caption" color={C.textFaint}>Best results: shoot from above, whole plate in frame, a fork or hand in shot for scale.</Txt>

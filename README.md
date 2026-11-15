@@ -11,7 +11,9 @@ Your data lives in your own Supabase project (free tier), tied to your account. 
 | **History** | 7/30/90-day calorie chart (red = over that day's budget), daily average, days on budget, average macros, weight trend, and each day's meals. |
 | **Train** | Log workouts with manually entered calories burned (or estimate them), starting from what you did last time. Each exercise has a Liftoff-style rank: Rookie → Bronze → Silver → Gold → Platinum → Diamond → Master → Legend, each with divisions 1/3 → 3/3, plus an overall athlete rank. |
 | **Habits** | GRIT-style: build/quit habits, counted habits (e.g. 8× water), skip days without breaking streaks, morning/afternoon/evening sections, perfect-day streak, templates, stats with calendar + yearly heatmap + streak achievements. |
-| **Me** | Your name and totals, goals (Mifflin-St Jeor calculator), weight (log or correct any day), JSON data export, sign out. |
+| **Me** | Behind your avatar on Today. Your name and totals, goals (Mifflin-St Jeor calculator), weight (log or correct any day), JSON data export, sign out. |
+
+**Quick add:** the **+** in the middle of the tab bar opens everything you might log (food, a meal photo, a workout, a weigh-in, a new habit) from any tab.
 
 **Food logging:** manual entry, a photo, a free food database search (Open Food Facts), or one-tap re-log of recent foods.
 Deleting an entry (hold it) happens straight away, with Undo on the message that follows.
@@ -99,6 +101,8 @@ src/lib/tiers.ts         rank system
 src/lib/habits.ts        streaks, skip/slip logic, templates, achievements
 src/lib/nutrition.ts     calorie targets + burn estimates
 src/lib/use-budget.ts    each day's calorie budget (goal, carry-over, burned), shared by every screen
-src/components/ui.tsx    shared building blocks; motion.tsx, toast.tsx and dialog.tsx sit beside it
+src/constants/theme.ts   the look: colours, the heat gradient, glass surfaces, type
+src/components/ui.tsx    shared building blocks; motion, toast, dialog, sheet and quick-add sit beside it
+assets/fonts/            Unbounded (titles, numbers) and Plus Jakarta Sans (text), trimmed to Latin; both OFL
 src/widgets/             widget layouts (*.ios.tsx = SwiftUI, *.android.tsx = Jetpack Compose) + sync.ts
 ```

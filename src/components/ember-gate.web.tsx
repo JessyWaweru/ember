@@ -16,7 +16,9 @@ const CHAR = 0.07; // width of the scorched band ahead of it
 const THROW_MS = 450; // ember flares before the page catches
 const BURN_MS = 2000;
 const BG = '#0B0B0D';
-const FONT = "ui-rounded, 'SF Pro Rounded', -apple-system, system-ui, sans-serif";
+// The app's own faces (loaded before the gate shows), with the system rounded face behind them.
+const FONT = "'Plus Jakarta Sans', ui-rounded, 'SF Pro Rounded', -apple-system, system-ui, sans-serif";
+const DISPLAY = `Unbounded, ${FONT}`;
 
 // ── value noise ──
 function makeNoise(seed: number) {
@@ -184,10 +186,10 @@ export function EmberGate({ onDone }: { onDone: () => void }) {
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillStyle = '#FF6B2C';
-      g.font = `800 13px ${FONT}`;
+      g.font = `700 12px ${DISPLAY}`;
       spaced(g, 'EMBER', w / 2, h * 0.56, 6);
       g.fillStyle = '#F5F5F7';
-      g.font = `800 ${Math.min(32, w * 0.08)}px ${FONT}`;
+      g.font = `700 ${Math.min(26, w * 0.06)}px ${DISPLAY}`;
       g.fillText('It’s itching to burn.', w / 2, h * 0.61);
       g.fillStyle = '#9A9AA3';
       g.font = `500 15px ${FONT}`;
@@ -198,14 +200,15 @@ export function EmberGate({ onDone }: { onDone: () => void }) {
       g.shadowColor = 'rgba(255,107,44,0.7)';
       g.shadowBlur = 18 + pulse * 14;
       const fill = g.createLinearGradient(b.x, 0, b.x + b.w, 0);
-      fill.addColorStop(0, '#FF6B2C');
-      fill.addColorStop(1, '#FF9A3C');
+      fill.addColorStop(0, '#FFC15E');
+      fill.addColorStop(0.45, '#FF6B2C');
+      fill.addColorStop(1, '#E8421E');
       g.fillStyle = fill;
       g.beginPath();
       g.roundRect(b.x, b.y, b.w, b.h, b.h / 2);
       g.fill();
       g.shadowBlur = 0;
-      g.fillStyle = '#0B0B0D';
+      g.fillStyle = '#140A05';
       g.font = `800 16px ${FONT}`;
       g.fillText('Throw the ember into the fire 🔥', w / 2, b.y + b.h / 2 + 1);
       g.globalAlpha = 1;

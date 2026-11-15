@@ -5,26 +5,23 @@ import { Platform, Pressable, Share, Switch, View } from 'react-native';
 import { dialog } from '@/components/dialog';
 import { pressFx, Rise } from '@/components/motion';
 import { toast } from '@/components/toast';
-import { Button, Card, Field, fmt, Glow, Icon, PageHeader, Row, Screen, Stat, tap, Txt } from '@/components/ui';
-import { C, Space } from '@/constants/theme';
+import { Button, Card, Divider, Field, fmt, Icon, IconTile, Loading, PageHeader, Row, Screen, Stat, tap, Txt, type IconName } from '@/components/ui';
+import { C, glowShadow, gradient, Space } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useProfile, useUpdateProfile, useWeights, useWorkouts } from '@/lib/data';
 import { dayStreaks, todayKey } from '@/lib/dates';
 import { sound } from '@/lib/sound';
 import { supabase } from '@/lib/supabase';
+import type { Profile } from '@/lib/types';
 import { useBudget } from '@/lib/use-budget';
-
-type IconName = Parameters<typeof Icon>[0]['name'];
 
 /** One line in a settings list: an icon, a title with a detail under it, and whatever sits on the right. */
 function SettingRow({ icon, color = C.textDim, title, detail, onPress, right, last }: {
   icon: IconName; color?: string; title: string; detail?: string; onPress?: () => void; right?: ReactNode; last?: boolean;
 }) {
   const body = (
-    <Row gap={Space.md} style={{ paddingVertical: Space.md, borderBottomWidth: last ? 0 : 1, borderBottomColor: C.border }}>
-      <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: color + '22', alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={icon} size={18} color={color} />
-      </View>
+    <Row gap={Space.md} style={{ paddingVertical: Space.md, borderBottomWidth: last ? 0 : 1, borderBottomColor: C.line }}>
+      <IconTile icon={icon} color={color} size={38} />
       <View style={{ flex: 1, gap: 1 }}>
         <Txt style={{ fontWeight: '700' }}>{title}</Txt>
         {detail ? <Txt variant="caption" color={C.textDim}>{detail}</Txt> : null}
@@ -43,8 +40,13 @@ function SettingRow({ icon, color = C.textDim, title, detail, onPress, right, la
 const signedKg = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(Math.round(n * 10) / 10)} kg`;
 
 export default function Me() {
+  // Reached from a link or a reload, this page can render before the profile has arrived.
+  const { data: profile } = useProfile();
+  return profile ? <MeBody profile={profile} /> : <Loading />;
+}
+
+function MeBody({ profile }: { profile: Profile }) {
   const { session } = useAuth();
-  const profile = useProfile().data!;
   const update = useUpdateProfile();
   const { eaten } = useBudget();
   const { data: workouts = [] } = useWorkouts();
@@ -105,15 +107,19 @@ export default function Me() {
   }
 
   return (
-    <Screen tabs>
-      <PageHeader kicker="YOU" title="Me" tagline="Goals, weight and settings." color={C.protein} />
+    <Screen back tint={C.protein}>
+      <PageHeader kicker="You" title="Me" tagline="Goals, weight and settings." color={C.protein} />
 
       <Rise>
-        <Card style={{ gap: Space.lg }}>
-          <Glow color={C.protein} opacity={0.16} />
+        <Card tone={C.protein} style={{ gap: Space.lg }}>
           <Row gap={Space.lg}>
-            <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: C.protein + '33', alignItems: 'center', justifyContent: 'center' }}>
-              <Txt variant="title" color={C.protein} style={{ fontSize: 24 }}>{(profile.display_name?.trim() || email || '?')[0].toUpperCase()}</Txt>
+            <View
+              style={[
+                { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
+                gradient(`linear-gradient(140deg, #FF9D8A 0%, ${C.protein} 55%, #B93A4A 100%)`),
+                glowShadow(C.protein, 14, 0.5),
+              ]}>
+              <Txt variant="title" color={C.ink} style={{ fontSize: 24 }}>{(profile.display_name?.trim() || email || '?')[0].toUpperCase()}</Txt>
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Txt variant="heading" numberOfLines={1}>{shownName}</Txt>
@@ -127,9 +133,9 @@ export default function Me() {
               <Button title="Save" onPress={saveName} loading={update.isPending} style={{ height: 48 }} />
             </Row>
           ) : null}
-          <View style={{ height: 1, backgroundColor: C.border }} />
+          <Divider />
           <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <Stat label="day streak" value={`🔥 ${streak.current}`} />
+            <Stat label="day streak" value={String(streak.current)} color={C.accent} />
             <Stat label="days logged" value={fmt(eaten?.size ?? 0)} align="center" />
             <Stat label="workouts" value={fmt(workouts.length)} align="center" />
             <Stat label="weight change" value={change === null ? '—' : signedKg(change)} align="flex-end" />

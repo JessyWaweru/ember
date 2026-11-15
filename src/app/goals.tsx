@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 
 import { GoalsForm } from '@/components/goals-form';
 import { Loading, Screen, SheetHeader } from '@/components/ui';
+import { C } from '@/constants/theme';
 import { useProfile } from '@/lib/data';
 
 export default function Goals() {
@@ -9,7 +10,7 @@ export default function Goals() {
   if (!profile) return <Loading />;
 
   return (
-    <Screen>
+    <Screen tint={C.accent}>
       <SheetHeader title="Goals" />
       <GoalsForm profile={profile} submitLabel="Save goals" onDone={() => router.back()} />
     </Screen>

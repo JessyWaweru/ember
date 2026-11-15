@@ -49,10 +49,10 @@ export function mealTypeNow(): MealType {
   return h < 11 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snack';
 }
 
-export const MEAL_TYPES: { type: MealType; label: string; emoji: string }[] = [
-  { type: 'breakfast', label: 'Breakfast', emoji: '🍳' },
-  { type: 'lunch', label: 'Lunch', emoji: '🥗' },
-  { type: 'dinner', label: 'Dinner', emoji: '🍝' },
-  { type: 'snack', label: 'Snacks', emoji: '🍎' },
+// Each meal has its own warmth, from morning amber to evening coral, so the day reads at a glance.
+export const MEAL_TYPES: { type: MealType; label: string; emoji: string; icon: 'breakfast' | 'lunch' | 'dinner' | 'snack'; color: string }[] = [
+  { type: 'breakfast', label: 'Breakfast', emoji: '🍳', icon: 'breakfast', color: '#FFC15E' },
+  { type: 'lunch', label: 'Lunch', emoji: '🥗', icon: 'lunch', color: '#FF8A3D' },
+  { type: 'dinner', label: 'Dinner', emoji: '🍝', icon: 'dinner', color: '#F2685C' },
+  { type: 'snack', label: 'Snacks', emoji: '🍎', icon: 'snack', color: '#E58FB1' },
 ];
-

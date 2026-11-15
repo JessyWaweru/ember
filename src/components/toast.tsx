@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, View, type ViewStyle } from 'react-native';
 
-import { BottomTabInset, C, Radius, Space } from '@/constants/theme';
+import { BottomTabInset, C, Space } from '@/constants/theme';
 
 import { reduceMotion } from './motion';
 import { Txt } from './ui';
@@ -46,16 +46,16 @@ export function ToastHost() {
   }, [v]);
 
   if (!current) return null;
-  // High enough to clear the tab bar and a screen's floating button, so it never hides what you'd tap next.
-  const bottom = (Platform.OS === 'web' ? 'calc(env(safe-area-inset-bottom) + 144px)' : BottomTabInset + 96) as ViewStyle['bottom'];
+  // Just above the floating tab bar (and, natively, the screen's floating button), so it never hides what you'd tap next.
+  const bottom = (Platform.OS === 'web' ? 'calc(env(safe-area-inset-bottom) + 98px)' : BottomTabInset + 96) as ViewStyle['bottom'];
 
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom, alignItems: 'center', paddingHorizontal: Space.lg, zIndex: 900 }}>
       <Animated.View
         style={{
           flexDirection: 'row', alignItems: 'center', gap: Space.md, maxWidth: 480,
-          backgroundColor: C.cardHigh, borderRadius: Radius.md, borderWidth: 1,
-          borderColor: current.tone === 'error' ? C.danger : C.border,
+          backgroundColor: '#1E1E24', borderRadius: 18, borderWidth: 1,
+          borderColor: current.tone === 'error' ? C.danger : C.lineStrong,
           paddingVertical: Space.md, paddingHorizontal: Space.lg,
           shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8,
           opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
@@ -71,7 +71,7 @@ export function ToastHost() {
               setCurrent((c) => (c?.id === id ? null : c));
               action?.onPress();
             }}>
-            <Txt color={C.accent} style={{ fontWeight: '800' }}>{current.action.label}</Txt>
+            <Txt variant="kicker" color={C.accent} style={{ fontSize: 11 }}>{current.action.label}</Txt>
           </Pressable>
         ) : null}
       </Animated.View>

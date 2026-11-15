@@ -6,7 +6,7 @@ import { dialog } from '@/components/dialog';
 import { HabitCard } from '@/components/habit-card';
 import { Rise } from '@/components/motion';
 import { PauseBanner } from '@/components/pause-banner';
-import { Button, Card, Empty, Glow, IconButton, PageHeader, Ring, Screen, Txt } from '@/components/ui';
+import { Button, Card, Empty, Icon, IconButton, PageHeader, Ring, Row, Screen, Txt } from '@/components/ui';
 import { WeekStrip } from '@/components/week-strip';
 import { C, Space } from '@/constants/theme';
 import { prettyDay, weekday } from '@/lib/dates';
@@ -47,17 +47,17 @@ export default function Habits() {
     : 0;
 
   return (
-    <Screen tabs>
+    <Screen tabs tint={C.habit}>
       <PageHeader
-        kicker="BUILD · BREAK"
+        kicker="Build · break"
         title="Habits"
-        tagline={perfect > 0 ? `🔥 ${perfect} perfect day${perfect === 1 ? '' : 's'} in a row. Keep it lit.` : 'Small wins, stacked daily.'}
+        tagline={perfect > 0 ? `${perfect} perfect day${perfect === 1 ? '' : 's'} in a row. Keep it lit.` : 'Small wins, stacked daily.'}
         color={C.habit}
         right={
           <>
             <IconButton icon="chart" label="Habit stats" onPress={() => router.push('/habits-stats')} />
             <IconButton icon="list" label="Manage habits" onPress={() => router.push('/habits-manage')} />
-            <IconButton icon="plus" label="New habit" bg={C.habit} color="#0B0B0D" onPress={() => router.push('/habit-edit')} />
+            <IconButton icon="plus" label="New habit" bg={C.habit} color={C.ink} onPress={() => router.push('/habit-edit')} />
           </>
         }
       />
@@ -68,14 +68,13 @@ export default function Habits() {
 
       {habits.length > 0 && countable > 0 ? (
         <Rise>
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: Space.lg }}>
-            <Glow color={C.habit} opacity={perfectDay ? 0.3 : 0.16} />
-            <Ring size={76} stroke={8} progress={dayPct} color={C.habit}>
-              <Txt variant="label" style={{ fontVariant: ['tabular-nums'] }}>{`${Math.round(dayPct * 100)}%`}</Txt>
+          <Card tone={C.habit} style={{ flexDirection: 'row', alignItems: 'center', gap: Space.xl, paddingVertical: Space.xl }}>
+            <Ring size={92} stroke={10} progress={dayPct} color={C.habit} colors={['#D8C8FF', C.habit, '#7C5CF0']} glow tip>
+              <Txt variant="num" style={{ fontSize: 19 }}>{`${Math.round(dayPct * 100)}%`}</Txt>
             </Ring>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Txt variant="caption" color={C.habit} style={{ fontWeight: '800', letterSpacing: 1.5 }}>{prettyDay(date).toUpperCase()}</Txt>
-              <Txt variant="heading">{perfectDay ? 'Perfect day ✨' : `${doneCount} of ${countable} done`}</Txt>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Txt variant="kicker" color={C.habit}>{prettyDay(date)}</Txt>
+              <Txt variant="title" style={{ fontSize: 20 }}>{perfectDay ? 'Perfect day' : `${doneCount} of ${countable} done`}</Txt>
               <Txt variant="caption" color={C.textDim}>
                 {perfectDay
                   ? perfect > 1 ? `${perfect} perfect days in a row.` : 'Every habit done. That’s how streaks start.'
@@ -101,9 +100,10 @@ export default function Habits() {
         if (items.length === 0) return null;
         return (
           <View key={sec.value} style={{ gap: Space.sm }}>
-            <Txt variant="caption" color={C.textDim} style={{ fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' }}>
-              {`${sec.emoji}  ${sec.label}`}
-            </Txt>
+            <Row gap={6} style={{ marginTop: Space.xs }}>
+              <Icon name={sec.value} size={14} color={C.textDim} />
+              <Txt variant="kicker" color={C.textDim}>{sec.label}</Txt>
+            </Row>
             {items.map(({ h }) => <HabitCard key={h.id} habit={h} logs={maps.get(h.id)!} date={date} />)}
           </View>
         );
@@ -113,7 +113,7 @@ export default function Habits() {
       {habits.length > 0 ? (
         <>
           <Button
-            title="⏸  Take a rest day / pause habits"
+            title="Take a rest day / pause habits"
             variant="secondary"
             onPress={() =>
               pausesReady

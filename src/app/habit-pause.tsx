@@ -46,7 +46,7 @@ export default function HabitPause() {
   }
 
   return (
-    <Screen>
+    <Screen tint={C.carbs}>
       <SheetHeader title="Pause habits" />
       <Txt color={C.textDim}>Rest days, illness, travel: paused days never break a streak, and the reason stays on record.</Txt>
 

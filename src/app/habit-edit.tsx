@@ -44,7 +44,7 @@ export default function HabitEdit() {
   }
 
   return (
-    <Screen>
+    <Screen tint={C.habit}>
       <SheetHeader title={existing ? 'Edit habit' : 'New habit'} />
 
       {showTemplates ? (

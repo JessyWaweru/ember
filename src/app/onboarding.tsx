@@ -11,9 +11,10 @@ export default function Onboarding() {
   if (!profile) return <Loading />;
 
   return (
-    <Screen tabs>
-      <View style={{ gap: Space.xs, marginTop: Space.lg }}>
-        <Txt variant="title">Let&apos;s set your goals</Txt>
+    <Screen tint={C.accent}>
+      <View style={{ gap: Space.sm, marginTop: Space.lg }}>
+        <Txt variant="kicker" color={C.accent}>Welcome to Ember</Txt>
+        <Txt variant="display">Let&apos;s set your goals</Txt>
         <Txt color={C.textDim}>You can change any of this later under Me → Goals.</Txt>
       </View>
       <GoalsForm profile={profile} submitLabel="Start tracking" onDone={() => router.replace('/')} />

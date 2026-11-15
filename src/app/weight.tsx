@@ -54,7 +54,7 @@ export default function Weight() {
   }
 
   return (
-    <Screen>
+    <Screen tint={C.fat}>
       <SheetHeader title="Log weight" />
 
       <Card style={{ gap: Space.md }}>

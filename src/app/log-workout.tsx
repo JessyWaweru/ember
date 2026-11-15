@@ -159,7 +159,7 @@ export default function LogWorkout() {
 
   if (params.id && !existing) {
     return workouts.isPending ? <Loading /> : (
-      <Screen>
+      <Screen tint={C.burn}>
         <SheetHeader title="Edit workout" />
         <Txt color={C.textDim}>This session no longer exists.</Txt>
       </Screen>
@@ -168,7 +168,7 @@ export default function LogWorkout() {
 
   if (rankUp) {
     return (
-      <Screen scroll={false} style={{ alignItems: 'center', justifyContent: 'center', gap: Space.xl }}>
+      <Screen tint={C.burn} scroll={false} style={{ alignItems: 'center', justifyContent: 'center', gap: Space.xl }}>
         <Txt variant="caption" color={C.textDim} style={{ letterSpacing: 2, fontWeight: '700' }}>
           {rankUp.before.score === rankUp.after.score ? 'RANKED' : 'RANK UP'}
         </Txt>
@@ -185,7 +185,7 @@ export default function LogWorkout() {
   }
 
   return (
-    <Screen>
+    <Screen tint={C.burn}>
       <SheetHeader title={existing ? 'Edit workout' : 'Log workout'} />
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm }}>
