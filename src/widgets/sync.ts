@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { Platform } from 'react-native';
 
 import { useDailyCalories, useExercises, useMeals, useProfile, useWorkouts } from '@/lib/data';
-import { addDays, fromDateKey, todayKey } from '@/lib/dates';
+import { addDays, dayEndsAt, fromDateKey, todayKey } from '@/lib/dates';
 import { dayStatus, habitStats, isScheduled, logsByDate } from '@/lib/habits';
 import { goalFor, rolledCarry } from '@/lib/nutrition';
 import { overallRank, rankExercise } from '@/lib/tiers';
@@ -19,11 +19,11 @@ type AnyWidget<P> = {
   updateTimeline: (entries: { date: Date; props: P }[]) => void;
 };
 
-/** Show `props` now and (on iOS) `atMidnight` once the day rolls over. */
+/** Show `props` now and (on iOS) `atMidnight` once the day rolls over at your day-end time. */
 function push<P extends object>(widget: AnyWidget<P>, props: P, atMidnight: P) {
   try {
     if (Platform.OS === 'ios') {
-      const midnight = fromDateKey(addDays(todayKey(), 1));
+      const midnight = dayEndsAt();
       widget.updateTimeline([
         { date: new Date(), props },
         { date: midnight, props: atMidnight },

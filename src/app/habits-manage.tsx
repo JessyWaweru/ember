@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
+import { DayEndCard } from '@/components/day-end-card';
 import { dialog } from '@/components/dialog';
 import { pauseSpan } from '@/components/pause-banner';
 import { Button, Card, Loading, PageHeader, Row, Screen, SectionHeader, Txt } from '@/components/ui';
@@ -70,6 +71,8 @@ export default function HabitsManage() {
       <PageHeader kicker="YOUR LINEUP" title="Manage habits" tagline="Everything you’re building and breaking, in one list." color={C.habit} />
 
       <Button title="+ New habit" color={C.habit} onPress={() => router.push('/habit-edit')} />
+
+      <DayEndCard />
 
       <SectionHeader title={`Active (${active.length})`} />
       {active.length === 0 ? <Txt color={C.textDim}>No habits yet.</Txt> : null}

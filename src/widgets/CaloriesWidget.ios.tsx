@@ -16,9 +16,9 @@ import type { CaloriesWidgetProps } from './types';
 
 const CaloriesWidget = (props: CaloriesWidgetProps, env: WidgetEnvironment) => {
   'widget';
-  const remaining = props.goal - props.eaten + props.burned;
+  const remaining = props.goal - props.eaten;
   const over = remaining < 0;
-  const used = Math.min(1, Math.max(0, props.eaten / Math.max(1, props.goal + props.burned)));
+  const used = Math.min(1, Math.max(0, props.eaten / Math.max(1, props.goal)));
   const macro = (label: string, value: number, goal: number, color: string) => (
     <VStack alignment="leading" spacing={2}>
       <Text modifiers={[font({ size: 11, weight: 'semibold' }), foregroundStyle(color)]}>{label}</Text>

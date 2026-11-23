@@ -1,3 +1,5 @@
+import { getDayEnd } from './dates';
+
 import type { ExerciseKind, MealType } from './types';
 
 // Your routine — created in your account automatically the first time you open Train.
@@ -45,7 +47,10 @@ export const KIND_LABEL: Record<ExerciseKind, string> = {
 
 /** The meal you're most likely logging at this hour. */
 export function mealTypeNow(): MealType {
-  const h = new Date().getHours();
+  const now = new Date();
+  // Still up before your day ends (say 1 AM with a 3 AM day end)? That's a late snack on the day before.
+  if (now.getHours() * 60 + now.getMinutes() < getDayEnd()) return 'snack';
+  const h = now.getHours();
   return h < 11 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snack';
 }
 

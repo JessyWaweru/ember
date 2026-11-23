@@ -9,13 +9,15 @@ import { PauseBanner } from '@/components/pause-banner';
 import { Button, Card, Empty, Icon, IconButton, PageHeader, Ring, Row, Screen, Txt } from '@/components/ui';
 import { WeekStrip } from '@/components/week-strip';
 import { C, Space } from '@/constants/theme';
-import { prettyDay, weekday } from '@/lib/dates';
+import { useDayEnd } from '@/lib/auth';
+import { dayEndLabel, prettyDay, weekday } from '@/lib/dates';
 import { currentPauses, dayCredit, dayStatus, logsByDate, perfectDayStreak, SECTIONS } from '@/lib/habits';
 import { useHabitData } from '@/lib/use-habit-data';
 import { useToday } from '@/lib/use-today';
 
 export default function Habits() {
   const today = useToday();
+  const [dayEnd] = useDayEnd();
   // null = "follow today", so the screen moves on to the new day by itself after midnight.
   const [picked, setPicked] = useState<string | null>(null);
   const date = picked ?? today;
@@ -123,6 +125,7 @@ export default function Habits() {
           />
           <Txt variant="caption" color={C.textFaint} style={{ textAlign: 'center' }}>
             Tap ✓ to complete · tap a card for stats · long-press to skip
+            {dayEnd ? `\nYour day ends at ${dayEndLabel(dayEnd)}` : ''}
           </Txt>
         </>
       ) : null}

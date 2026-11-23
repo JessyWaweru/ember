@@ -27,7 +27,7 @@ function MonthCalendar({ habit, logs }: { habit: Habit; logs: Map<string, HabitL
   const [offset, setOffset] = useState(0);
   const setLog = useSetHabitLog();
   const today = todayKey();
-  const now = new Date();
+  const now = fromDateKey(today);
   const first = new Date(now.getFullYear(), now.getMonth() + offset, 1);
   const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const cells: (string | null)[] = [

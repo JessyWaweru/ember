@@ -139,7 +139,8 @@ export default function Today() {
   // Yesterday's leftovers (or overshoot, past a 200 kcal grace) carry into today's goal; exercise stays out of it.
   const carried = budgets.carriedOn(date);
   const goal = budgets.goalOn(date);
-  const budget = goal + burned;
+  // Burned calories don't add to what you can eat: the goal is the cap.
+  const budget = goal;
   const left = budget - eaten;
   const over = left < 0;
   const macro = (k: 'protein' | 'carbs' | 'fat') => meals.reduce((s, m) => s + m[k], 0);
@@ -239,7 +240,7 @@ export default function Today() {
           <Row style={{ alignSelf: 'stretch', alignItems: 'flex-start' }} gap={0}>
             <DialStat icon="food" color={C.accent} label="Eaten" value={fmt(eaten)} />
             <View style={{ width: 1, alignSelf: 'stretch', backgroundColor: C.line }} />
-            <DialStat icon="run" color={C.burn} label="Burned" value={`+${fmt(burned)}`} />
+            <DialStat icon="run" color={C.burn} label="Burned" value={fmt(burned)} />
             <View style={{ width: 1, alignSelf: 'stretch', backgroundColor: C.line }} />
             <DialStat
               icon="target"

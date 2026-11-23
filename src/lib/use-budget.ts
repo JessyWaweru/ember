@@ -6,7 +6,7 @@ import { goalFor, rolledCarry } from './nutrition';
 
 /**
  * Each day's calorie numbers, worked out the same way everywhere: the goal after what the day before carried in
- * (leftovers add, overshoot past the grace takes away), plus what was burned that day.
+ * (leftovers add, overshoot past the grace takes away). Burned calories are shown but never raise what you can eat.
  */
 export function useBudget() {
   const base = useProfile().data?.calorie_goal ?? 0;
@@ -26,8 +26,8 @@ export function useBudget() {
       carriedOn,
       goalOn,
       burnedOn,
-      /** what the day allows: its goal plus what was burned */
-      budgetOn: (d: string) => goalOn(d) + burnedOn(d),
+      /** what the day allows: just its goal. Exercise doesn't buy extra food. */
+      budgetOn: goalOn,
     };
   }, [base, eaten, workouts]);
 }

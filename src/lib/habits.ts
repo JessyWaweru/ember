@@ -1,4 +1,4 @@
-import { addDays, dateRange, todayKey, toDateKey, weekday } from './dates';
+import { addDays, dayKeyOf, dateRange, todayKey, weekday } from './dates';
 import { goalFor, nextCarry, rolledCarry } from './nutrition';
 import type { Habit, HabitAuto, HabitLog, HabitPause, HabitSection } from './types';
 
@@ -17,7 +17,7 @@ export const SECTIONS: { value: HabitSection; label: string; emoji: string }[] =
 ];
 
 export const AUTO_OPTIONS: { value: HabitAuto; label: string; detail: string; kind: Habit['kind'] }[] = [
-  { value: 'calorie_cap', label: 'Stay under calories', detail: 'A slip whenever a day goes over its budget (goal, adjusted by the day before, + burned). Cleared once a later day comes in on budget.', kind: 'bad' },
+  { value: 'calorie_cap', label: 'Stay under calories', detail: 'A slip whenever a day goes over its budget (goal, adjusted by the day before; exercise doesn’t raise it). Cleared once a later day comes in on budget.', kind: 'bad' },
   { value: 'cardio', label: 'Any cardio workout', detail: 'Done when you log a cardio workout that day.', kind: 'good' },
   { value: 'strength', label: 'Any strength workout', detail: 'Done when you log a weights or bodyweight workout that day.', kind: 'good' },
   { value: 'food_log', label: 'Log your food', detail: 'Done on any day you log at least one meal.', kind: 'good' },
@@ -87,7 +87,7 @@ export function effectiveLogs(habits: Habit[], logs: HabitLog[], pauses: HabitPa
         carry = eaten === undefined ? 0 : nextCarry(auto.calorieGoal, carry, eaten);
         if (h.auto === 'calorie_cap') {
           if (eaten === undefined) settle(false);
-          else if (eaten > dayGoal + (auto.burned.get(key) ?? 0)) slips.push(key);
+          else if (eaten > dayGoal) slips.push(key);
           else if (key < today && carry >= 0) settle(true);
           continue;
         }
@@ -140,7 +140,7 @@ export function logsByDate(habitId: string, logs: HabitLog[]): Map<string, Habit
  */
 export type DayStatus = 'done' | 'open' | 'failed' | 'skipped' | 'off';
 
-export const createdKey = (habit: Habit) => toDateKey(new Date(habit.created_at));
+export const createdKey = (habit: Habit) => dayKeyOf(new Date(habit.created_at));
 
 export function dayStatus(habit: Habit, log: HabitLog | undefined, key: string): DayStatus {
   if (log?.status === 'skipped') return 'skipped';

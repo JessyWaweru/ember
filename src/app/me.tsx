@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Platform, Pressable, Share, Switch, View } from 'react-native';
 
+import { DayEndCard } from '@/components/day-end-card';
 import { dialog } from '@/components/dialog';
 import { pressFx, Rise } from '@/components/motion';
 import { toast } from '@/components/toast';
@@ -172,6 +173,10 @@ function MeBody({ profile }: { profile: Profile }) {
             last
           />
         </Card>
+      </Rise>
+
+      <Rise delay={90}>
+        <DayEndCard />
       </Rise>
 
       <Rise delay={120}>

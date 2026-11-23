@@ -6,9 +6,9 @@ import type { CaloriesWidgetProps } from './types';
 
 const CaloriesWidget = (props: CaloriesWidgetProps) => {
   'widget';
-  const remaining = props.goal - props.eaten + props.burned;
+  const remaining = props.goal - props.eaten;
   const over = remaining < 0;
-  const used = Math.min(1, Math.max(0, props.eaten / Math.max(1, props.goal + props.burned)));
+  const used = Math.min(1, Math.max(0, props.eaten / Math.max(1, props.goal)));
   return (
     <Column
       verticalArrangement="spaceBetween"
