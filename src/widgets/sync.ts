@@ -5,6 +5,7 @@ import { useDailyCalories, useExercises, useMeals, useProfile, useWorkouts } fro
 import { addDays, dayEndsAt, fromDateKey, todayKey } from '@/lib/dates';
 import { dayStatus, habitStats, isScheduled, logsByDate } from '@/lib/habits';
 import { goalFor, rolledCarry } from '@/lib/nutrition';
+import { countSessions } from '@/lib/sessions';
 import { overallRank, rankExercise } from '@/lib/tiers';
 import { useHabitData } from '@/lib/use-habit-data';
 import { useBodyweight } from '@/lib/use-ranks';
@@ -89,7 +90,7 @@ export function useWidgetSync() {
     const base: ExerciseWidgetProps = {
       burnedToday: 0,
       sessionsToday: 0,
-      sessionsThisWeek: workouts.filter((w) => w.log_date >= weekStart).length,
+      sessionsThisWeek: countSessions(workouts.filter((w) => w.log_date >= weekStart), exercises),
       rankTitle: overall.title,
       rankColor: overall.tier.color,
       rankEmoji: overall.tier.emoji,
@@ -97,7 +98,7 @@ export function useWidgetSync() {
     };
     push(
       ExerciseWidget as AnyWidget<ExerciseWidgetProps>,
-      { ...base, burnedToday, sessionsToday: workouts.filter((w) => w.log_date === today).length },
+      { ...base, burnedToday, sessionsToday: countSessions(workouts.filter((w) => w.log_date === today), exercises) },
       { ...base, sessionsThisWeek: fromDateKey(addDays(today, 1)).getDay() === 0 ? 0 : base.sessionsThisWeek }
     );
   }, [profile, workouts, exercises, burnedToday, today, bodyweight]);

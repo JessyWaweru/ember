@@ -1,16 +1,17 @@
 import { router } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { pressFx, Rise } from '@/components/motion';
 import { RankBadge } from '@/components/rank-badge';
-import { Bar, Button, Card, Divider, fmt, IconTile, PageHeader, Row, Screen, SectionHeader, Txt, type IconName } from '@/components/ui';
+import { Bar, Button, Card, Divider, fmt, Icon, IconTile, PageHeader, Row, Screen, SectionHeader, Txt, type IconName } from '@/components/ui';
 import { C, glowShadow, Space } from '@/constants/theme';
 import { STARTER_EXERCISES } from '@/lib/catalog';
 import { useCreateExercise, useExercises } from '@/lib/data';
 import { addDays, fromDateKey, prettyDay, WEEKDAY_LETTERS } from '@/lib/dates';
+import { groupSessions, SESSION_NAME, type Session } from '@/lib/sessions';
 import { overallRank } from '@/lib/tiers';
-import type { ExerciseKind } from '@/lib/types';
+import type { Exercise, ExerciseKind } from '@/lib/types';
 import { useRankedExercises } from '@/lib/use-ranks';
 import { useToday } from '@/lib/use-today';
 import { describeWorkout } from '@/lib/workout-format';
@@ -37,13 +38,17 @@ export default function Train() {
   const week = workouts.filter((w) => w.log_date >= weekStart);
   const trainedDays = new Set(week.map((w) => w.log_date));
   const weekBurn = week.reduce((s, w) => s + w.calories_burned, 0);
+  const exercises = ranked.map((r) => r.exercise);
+  // Everything of one type on a day is one session: strength + bodyweight together, cardio together.
+  const sessions = groupSessions(workouts, exercises);
+  const weekSessions = sessions.filter((s) => s.date >= weekStart).length;
   const trained = ranked.filter((r) => r.logs.length > 0);
   const overall = overallRank(trained.map((r) => r.rank));
   const nameOf = new Map(ranked.map((r) => [r.exercise.id, r.exercise]));
 
   // Most-trained first, so your routine floats to the top.
   const sorted = [...ranked].sort((a, b) => b.logs.length - a.logs.length || a.exercise.name.localeCompare(b.exercise.name));
-  const recent = workouts.slice(0, 8);
+  const recent = sessions.slice(0, 8);
 
   return (
     <Screen tabs tint={C.burn}>
@@ -87,7 +92,7 @@ export default function Train() {
               })}
             </Row>
             <View style={{ alignItems: 'flex-end', gap: 2 }}>
-              <Txt variant="num">{`${week.length} session${week.length === 1 ? '' : 's'}`}</Txt>
+              <Txt variant="num">{`${weekSessions} session${weekSessions === 1 ? '' : 's'}`}</Txt>
               <Txt variant="caption" color={C.textDim} style={{ fontSize: 12 }}>{`${fmt(weekBurn)} kcal this week`}</Txt>
             </View>
           </Row>
@@ -124,32 +129,67 @@ export default function Train() {
       {recent.length === 0 ? <Txt color={C.textDim}>Nothing logged yet — your first session gets you ranked.</Txt> : null}
       {recent.length ? (
         <Card style={{ paddingVertical: Space.xs }}>
-          {recent.map((w, i) => {
+          {recent.map((session, i) => (
+            <SessionRow key={session.key} session={session} nameOf={nameOf} first={i === 0} />
+          ))}
+        </Card>
+      ) : null}
+      {recent.length ? <Txt variant="caption" color={C.textFaint}>Strength and bodyweight exercises on the same day make one session, cardio another. Tap a session to see its exercises.</Txt> : null}
+    </Screen>
+  );
+}
+
+const SESSION_ICON: Record<Session['type'], IconName> = { strength: 'dumbbell', cardio: 'run' };
+
+/** One session: its exercises in a line, total burn. Tap to open its exercises; tap one of those to edit it. */
+function SessionRow({ session, nameOf, first }: { session: Session; nameOf: Map<string, Exercise>; first: boolean }) {
+  const [open, setOpen] = useState(false);
+  // Oldest first inside a session, so it reads in the order you did them.
+  const logs = [...session.logs].reverse();
+  const names = [...new Set(logs.map((w) => nameOf.get(w.exercise_id)?.name ?? 'Exercise'))];
+  const edit = (id: string) => router.push({ pathname: '/log-workout', params: { id } });
+  return (
+    <View style={{ borderTopWidth: first ? 0 : 1, borderTopColor: C.line }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => (logs.length === 1 ? edit(logs[0].id) : setOpen((o) => !o))}
+        style={({ pressed }) => pressFx(pressed, 0.99)}>
+        <Row gap={Space.md} style={{ paddingVertical: Space.md }}>
+          <IconTile icon={SESSION_ICON[session.type]} color={C.burn} size={38} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Txt numberOfLines={1} style={{ fontWeight: '700' }}>{SESSION_NAME[session.type]}</Txt>
+            <Txt variant="caption" color={C.textDim} numberOfLines={open ? undefined : 1} style={{ fontSize: 12 }}>
+              {`${prettyDay(session.date)} · ${names.join(', ')}`}
+            </Txt>
+          </View>
+          <View style={{ alignItems: 'flex-end' }}>
+            <Txt variant="num" color={C.burn} style={{ fontSize: 14 }}>{fmt(session.burned)}</Txt>
+            <Txt style={{ fontSize: 10.5, fontWeight: '600' }} color={C.textFaint}>kcal</Txt>
+          </View>
+        </Row>
+      </Pressable>
+      {open
+        ? logs.map((w) => {
             const ex = nameOf.get(w.exercise_id);
             return (
-              <Pressable
-                key={w.id}
-                accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/log-workout', params: { id: w.id } })}
-                style={({ pressed }) => pressFx(pressed, 0.99)}>
-                <Row gap={Space.md} style={{ paddingVertical: Space.md, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
-                  <IconTile icon={ex ? KIND_ICON[ex.kind] : 'run'} color={C.burn} size={38} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Txt numberOfLines={1} style={{ fontWeight: '700' }}>{ex?.name ?? 'Exercise'}</Txt>
+              <Pressable key={w.id} accessibilityRole="button" onPress={() => edit(w.id)} style={({ pressed }) => pressFx(pressed, 0.99)}>
+                <Row gap={Space.md} style={{ paddingVertical: Space.sm, paddingLeft: 38 + Space.md }}>
+                  <Icon name={ex ? KIND_ICON[ex.kind] : 'run'} size={16} color={C.textDim} />
+                  <View style={{ flex: 1, gap: 1 }}>
+                    <Txt numberOfLines={1} style={{ fontWeight: '600', fontSize: 14 }}>{ex?.name ?? 'Exercise'}</Txt>
                     <Txt variant="caption" color={C.textDim} numberOfLines={1} style={{ fontSize: 12 }}>
-                      {`${prettyDay(w.log_date)} · ${ex ? describeWorkout(ex.kind, w) : ''}`}
+                      {ex ? describeWorkout(ex.kind, w) : ''}
                     </Txt>
                   </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Txt variant="num" color={C.burn} style={{ fontSize: 14 }}>{fmt(w.calories_burned)}</Txt>
-                    <Txt style={{ fontSize: 10.5, fontWeight: '600' }} color={C.textFaint}>kcal</Txt>
-                  </View>
+                  <Txt variant="caption" color={C.textFaint} style={{ fontSize: 12, fontVariant: ['tabular-nums'] }}>{`${fmt(w.calories_burned)} kcal`}</Txt>
+                  <Icon name="chevronRight" size={16} color={C.textFaint} />
                 </Row>
               </Pressable>
             );
-          })}
-        </Card>
-      ) : null}
-    </Screen>
+          })
+        : null}
+      {open ? <View style={{ height: Space.sm }} /> : null}
+    </View>
   );
 }

@@ -9,8 +9,9 @@ import { toast } from '@/components/toast';
 import { Button, Card, Divider, Field, fmt, Icon, IconTile, Loading, PageHeader, Row, Screen, Stat, tap, Txt, type IconName } from '@/components/ui';
 import { C, glowShadow, gradient, Space } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
-import { useProfile, useUpdateProfile, useWeights, useWorkouts } from '@/lib/data';
+import { useExercises, useProfile, useUpdateProfile, useWeights, useWorkouts } from '@/lib/data';
 import { dayStreaks, todayKey } from '@/lib/dates';
+import { countSessions } from '@/lib/sessions';
 import { sound } from '@/lib/sound';
 import { supabase } from '@/lib/supabase';
 import type { Profile } from '@/lib/types';
@@ -51,6 +52,7 @@ function MeBody({ profile }: { profile: Profile }) {
   const update = useUpdateProfile();
   const { eaten } = useBudget();
   const { data: workouts = [] } = useWorkouts();
+  const { data: exercises = [] } = useExercises();
   const { data: weights = [] } = useWeights();
   const [exporting, setExporting] = useState(false);
   const [soundOn, setSoundOn] = useState(sound.enabled);
@@ -138,7 +140,7 @@ function MeBody({ profile }: { profile: Profile }) {
           <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <Stat label="day streak" value={String(streak.current)} color={C.accent} />
             <Stat label="days logged" value={fmt(eaten?.size ?? 0)} align="center" />
-            <Stat label="workouts" value={fmt(workouts.length)} align="center" />
+            <Stat label="sessions" value={fmt(countSessions(workouts, exercises))} align="center" />
             <Stat label="weight change" value={change === null ? '—' : signedKg(change)} align="flex-end" />
           </Row>
           <Row gap={Space.xs}>

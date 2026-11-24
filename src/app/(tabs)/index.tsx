@@ -10,10 +10,11 @@ import { Bar, Card, Divider, fmt, Icon, IconButton, IconTile, Num, Ring, Row, Sc
 import { WeekStrip } from '@/components/week-strip';
 import { C, glowShadow, gradient, Gutter, heatGradient, Radius, Space } from '@/constants/theme';
 import { MEAL_TYPES, mealTypeNow } from '@/lib/catalog';
-import { useMeals, useProfile, useRecentFoods, useWorkouts } from '@/lib/data';
+import { useExercises, useMeals, useProfile, useRecentFoods, useWorkouts } from '@/lib/data';
 import { addDays, dayStreaks, fromDateKey } from '@/lib/dates';
 import { dayProgress, logsByDate } from '@/lib/habits';
 import { relog, useMealActions } from '@/lib/meal-actions';
+import { countSessions } from '@/lib/sessions';
 import type { Meal, MealType } from '@/lib/types';
 import { useBudget } from '@/lib/use-budget';
 import { useHabitData } from '@/lib/use-habit-data';
@@ -130,6 +131,7 @@ export default function Today() {
   const { data: meals = [], isPending: mealsPending } = useMeals(date);
   const { data: before = [] } = useMeals(addDays(date, -1));
   const { data: workouts = [] } = useWorkouts();
+  const { data: exercises = [] } = useExercises();
   const { data: known = [] } = useRecentFoods();
   const { habits, logs: habitLogs } = useHabitData();
   const actions = useMealActions();
@@ -151,8 +153,9 @@ export default function Today() {
     return dayProgress(habits, maps, date);
   }, [habits, habitLogs, date]);
   const weekStart = addDays(today, -fromDateKey(today).getDay());
-  const sessionsThisWeek = workouts.filter((w) => w.log_date >= weekStart).length;
-  const sessionsOnDay = workouts.filter((w) => w.log_date === date).length;
+  // A day's strength exercises are one session and its cardio another (see sessions.ts).
+  const sessionsThisWeek = countSessions(workouts.filter((w) => w.log_date >= weekStart), exercises);
+  const sessionsOnDay = countSessions(workouts.filter((w) => w.log_date === date), exercises);
 
   // Your regulars for the meal you're most likely logging now, minus what's already on the day.
   const nowType: MealType = date === today ? mealTypeNow() : 'snack';
