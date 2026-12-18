@@ -46,8 +46,7 @@ npx eas-cli@latest login       # free Expo account (expo.dev)
 npm run deploy:web             # builds + deploys; prints your URL, e.g. https://ember--xxxx.expo.app
 ```
 On the iPhone: open that URL in **Safari** → Share button → **Add to Home Screen**. It opens full-screen
-like a normal app and never expires. Run `npm run deploy:web` again whenever the code changes, or add an Expo
-access token as the `EXPO_TOKEN` repo secret and the **Deploy web app** workflow redeploys on every push to master.
+like a normal app and never expires. Run `npm run deploy:web` again whenever the code changes.
 Web apps can't have iPhone home-screen widgets (an Apple limit). That's what part B is for.
 
 In Supabase → **Authentication → URL Configuration**, set **Site URL** to that web address so
