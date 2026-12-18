@@ -15,6 +15,11 @@ export type Profile = {
   activity_level: ActivityLevel | null;
   goal_type: GoalType | null;
   calorie_goal: number;
+  /**
+   * A goal per weekday, Sunday first (index = getDay()); null entries use calorie_goal. Missing entirely until
+   * supabase/updates/003 has been run.
+   */
+  day_calorie_goals?: (number | null)[] | null;
   protein_goal: number;
   carbs_goal: number;
   fat_goal: number;

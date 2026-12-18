@@ -16,10 +16,14 @@ import { useToday } from '@/lib/use-today';
 const CHART_H = 140;
 type Span = '7' | '30' | '90';
 
-function CaloriesChart({ days, totals, goal, budgetOn, selected, onSelect }: {
-  days: string[]; totals: Map<string, number>; goal: number; budgetOn: (d: string) => number; selected: string; onSelect: (d: string) => void;
+function CaloriesChart({ days, totals, baseOn, budgetOn, selected, onSelect }: {
+  days: string[]; totals: Map<string, number>; baseOn: (d: string) => number; budgetOn: (d: string) => number; selected: string; onSelect: (d: string) => void;
 }) {
-  const max = Math.max(goal * 1.25, ...days.map((d) => totals.get(d) ?? 0));
+  // Each day's own goal (it can differ by weekday). One goal for every shown day draws as a single line.
+  const goals = days.map(baseOn);
+  const goal = goals[0] ?? 0;
+  const oneGoal = goals.every((g) => g === goal);
+  const max = Math.max(Math.max(...goals, 0) * 1.25, ...days.map((d) => totals.get(d) ?? 0));
   const goalY = (goal / max) * CHART_H;
   const showEvery = days.length > 31 ? 15 : days.length > 14 ? 7 : 1;
   const had = totals.get(selected) ?? 0;
@@ -39,16 +43,25 @@ function CaloriesChart({ days, totals, goal, budgetOn, selected, onSelect }: {
       </Row>
       <View style={{ height: CHART_H, flexDirection: 'row', alignItems: 'flex-end', gap: days.length > 31 ? 1 : 2 }}>
         {/* goal reference line */}
-        <View
-          pointerEvents="none"
-          style={{ position: 'absolute', left: 0, right: 0, bottom: goalY, borderTopWidth: 1, borderStyle: 'dashed', borderColor: C.lineStrong }}
-        />
-        {days.map((d) => {
+        {oneGoal ? (
+          <View
+            pointerEvents="none"
+            style={{ position: 'absolute', left: 0, right: 0, bottom: goalY, borderTopWidth: 1, borderStyle: 'dashed', borderColor: C.lineStrong }}
+          />
+        ) : null}
+        {days.map((d, i) => {
           const v = totals.get(d) ?? 0;
           const active = d === selected;
           return (
             // The hit target is the full column height, not just the bar.
             <Pressable key={d} onPress={() => onSelect(d)} style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
+              {/* goals that change by weekday: a short mark at each day's own goal */}
+              {oneGoal ? null : (
+                <View
+                  pointerEvents="none"
+                  style={{ position: 'absolute', left: 0, right: 0, bottom: (goals[i] / max) * CHART_H, height: 1, backgroundColor: C.lineStrong }}
+                />
+              )}
               <View
                 style={[
                   { height: Math.max(v ? 4 : 0, (v / max) * CHART_H), borderRadius: days.length > 31 ? 2 : 6 },
@@ -75,7 +88,9 @@ function CaloriesChart({ days, totals, goal, budgetOn, selected, onSelect }: {
           </Txt>
         ))}
       </Row>
-      <Txt variant="caption" color={C.textFaint}>{`Dashed line: ${fmt(goal)} kcal goal. Red: over that day's budget. Tap a bar for that day.`}</Txt>
+      <Txt variant="caption" color={C.textFaint}>
+        {`${oneGoal ? `Dashed line: ${fmt(goal)} kcal goal.` : "Lines: each day's goal."} Red: over that day's budget. Tap a bar for that day.`}
+      </Txt>
     </View>
   );
 }
@@ -163,7 +178,7 @@ export default function History() {
           <CaloriesChart
             days={days}
             totals={totals}
-            goal={profile.calorie_goal}
+            baseOn={budgets.baseOn}
             budgetOn={budgets.budgetOn}
             selected={sel}
             onSelect={(d) => {

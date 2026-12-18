@@ -1,5 +1,5 @@
-import { addDays } from './dates';
-import type { ActivityLevel, GoalType, Sex } from './types';
+import { addDays, weekday } from './dates';
+import type { ActivityLevel, GoalType, Profile, Sex } from './types';
 
 const ACTIVITY_FACTOR: Record<ActivityLevel, number> = {
   sedentary: 1.2,
@@ -77,6 +77,24 @@ export function estimateRepBurn(name: string, reps: number, weightKg: number) {
   return Math.round(reps * perKg * weightKg);
 }
 
+/** Weekdays in the order the goals form lists them, Monday first, as getDay() indexes. */
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
+export const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+type GoalSource = Pick<Profile, 'calorie_goal' | 'day_calorie_goals'>;
+
+/** The goal for a weekday (0 = Sunday): its own goal if one is set, otherwise the everyday calorie_goal. */
+export const weekdayGoal = (p: GoalSource, day: number) => p.day_calorie_goals?.[day] || p.calorie_goal;
+
+/** A day's base calorie goal, before any carry-over: that weekday's goal (see weekdayGoal). */
+export const baseGoalOn = (p: GoalSource, date: string) => weekdayGoal(p, weekday(date));
+
+/** Lowest and highest of the seven weekday goals; equal when every day has the same goal. */
+export function weekGoalRange(p: GoalSource): { min: number; max: number } {
+  const all = WEEK_ORDER.map((d) => weekdayGoal(p, d));
+  return { min: Math.min(...all), max: Math.max(...all) };
+}
+
 /** Calories you can go over before the next day pays for it. */
 export const OVER_GRACE = 200;
 /** Going over never pushes a day's goal below this (or below your base goal, if that's lower). */
@@ -98,11 +116,14 @@ export function nextCarry(base: number, carry: number, eaten: number): number {
   return (left >= 0 ? left : Math.min(0, left + OVER_GRACE)) - heldBack;
 }
 
-/** Calories carried into `date` (see nextCarry). A day with nothing logged breaks the chain and clears it. */
-export function rolledCarry(base: number, eaten: Map<string, number>, date: string): number {
+/**
+ * Calories carried into `date` (see nextCarry). A day with nothing logged breaks the chain and clears it.
+ * `baseOn` gives each day's own base goal, so a 1800 Monday followed by a 2000 Tuesday carries correctly.
+ */
+export function rolledCarry(baseOn: (date: string) => number, eaten: Map<string, number>, date: string): number {
   let start = date;
   while (eaten.has(addDays(start, -1))) start = addDays(start, -1);
   let carry = 0;
-  for (let k = start; k < date; k = addDays(k, 1)) carry = nextCarry(base, carry, eaten.get(k)!);
+  for (let k = start; k < date; k = addDays(k, 1)) carry = nextCarry(baseOn(k), carry, eaten.get(k)!);
   return carry;
 }

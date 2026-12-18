@@ -11,7 +11,7 @@ Your data lives in your own Supabase project (free tier), tied to your account. 
 | **History** | 7/30/90-day calorie chart (red = over that day's budget), daily average, days on budget, average macros, weight trend, and each day's meals. |
 | **Train** | Log workouts with manually entered calories burned (or estimate them), starting from what you did last time. Each exercise has a Liftoff-style rank: Rookie → Bronze → Silver → Gold → Platinum → Diamond → Master → Legend, each with divisions 1/3 → 3/3, plus an overall athlete rank. |
 | **Habits** | GRIT-style: build/quit habits, counted habits (e.g. 8× water), skip days without breaking streaks, morning/afternoon/evening sections, perfect-day streak, templates, stats with calendar + yearly heatmap + streak achievements. |
-| **Me** | Behind your avatar on Today. Your name and totals, goals (Mifflin-St Jeor calculator), weight (log or correct any day), JSON data export, sign out. |
+| **Me** | Behind your avatar on Today. Your name and totals, goals (Mifflin-St Jeor calculator, and an optional calorie goal for each day of the week), weight (log or correct any day), JSON data export, sign out. |
 
 **Quick add:** the **+** in the middle of the tab bar opens everything you might log (food, a meal photo, a workout, a weigh-in, a new habit) from any tab.
 

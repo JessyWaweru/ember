@@ -19,6 +19,9 @@ create table if not exists public.profiles (
   onboarded      boolean not null default false,
   created_at     timestamptz not null default now()
 );
+-- A calorie goal per weekday, Sunday first; null (or a null entry) = that day uses calorie_goal. (update 003)
+alter table public.profiles add column if not exists day_calorie_goals int[]
+  check (day_calorie_goals is null or (cardinality(day_calorie_goals) = 7 and 0 < all (day_calorie_goals)));
 
 -- Auto-create a profile row whenever someone signs up.
 create or replace function public.handle_new_user()

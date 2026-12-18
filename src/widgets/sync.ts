@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import { useDailyCalories, useExercises, useMeals, useProfile, useWorkouts } from '@/lib/data';
 import { addDays, dayEndsAt, fromDateKey, todayKey } from '@/lib/dates';
 import { dayStatus, habitStats, isScheduled, logsByDate } from '@/lib/habits';
-import { goalFor, rolledCarry } from '@/lib/nutrition';
+import { baseGoalOn, goalFor, rolledCarry } from '@/lib/nutrition';
 import { countSessions } from '@/lib/sessions';
 import { overallRank, rankExercise } from '@/lib/tiers';
 import { useHabitData } from '@/lib/use-habit-data';
@@ -60,20 +60,24 @@ export function useWidgetSync() {
   useEffect(() => {
     if (!profile || !meals || !dailyEaten) return;
     const sum = (k: 'calories' | 'protein' | 'carbs' | 'fat') => meals.reduce((s, m) => s + m[k], 0);
-    const base: CaloriesWidgetProps = {
-      eaten: 0, burned: 0, goal: profile.calorie_goal, protein: 0, carbs: 0, fat: 0,
-      proteinGoal: profile.protein_goal, carbsGoal: profile.carbs_goal, fatGoal: profile.fat_goal,
-    };
     // Today's leftovers (or overshoot) roll into tomorrow's goal, so tomorrow's starts from how today went.
     const eaten = new Map(dailyEaten).set(today, sum('calories'));
+    const tomorrow = addDays(today, 1);
+    const baseOn = (d: string) => baseGoalOn(profile, d);
+    // Each day starts from its weekday's goal, then carries over from the day before.
+    const goalOn = (d: string) => goalFor(baseOn(d), rolledCarry(baseOn, eaten, d));
+    const base: CaloriesWidgetProps = {
+      eaten: 0, burned: 0, goal: baseOn(today), protein: 0, carbs: 0, fat: 0,
+      proteinGoal: profile.protein_goal, carbsGoal: profile.carbs_goal, fatGoal: profile.fat_goal,
+    };
     push(
       CaloriesWidget as AnyWidget<CaloriesWidgetProps>,
       {
         ...base,
-        goal: goalFor(profile.calorie_goal, rolledCarry(profile.calorie_goal, eaten, today)),
+        goal: goalOn(today),
         eaten: sum('calories'), burned: burnedToday, protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat'),
       },
-      { ...base, goal: goalFor(profile.calorie_goal, rolledCarry(profile.calorie_goal, eaten, addDays(today, 1))) }
+      { ...base, goal: goalOn(tomorrow) }
     );
   }, [profile, meals, dailyEaten, burnedToday, today]);
 

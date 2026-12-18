@@ -5,11 +5,13 @@ import { dialog } from '@/components/dialog';
 import { Button, Card, Chip, Field, Row, Segmented, Txt } from '@/components/ui';
 import { C, Space } from '@/constants/theme';
 import { useLogWeight, useUpdateProfile } from '@/lib/data';
-import { ACTIVITY_LABEL, recommendTargets } from '@/lib/nutrition';
+import { ACTIVITY_LABEL, recommendTargets, WEEK_ORDER, WEEKDAY_NAMES } from '@/lib/nutrition';
 import type { ActivityLevel, GoalType, Profile, Sex } from '@/lib/types';
 import { sound } from '@/lib/sound';
 
 const str = (n: number | null | undefined) => (n == null ? '' : String(n));
+
+type Spread = 'same' | 'day';
 
 export function GoalsForm({ profile, submitLabel, onDone }: { profile: Profile; submitLabel: string; onDone: () => void }) {
   const [sex, setSex] = useState<Sex>(profile.sex ?? 'male');
@@ -26,6 +28,14 @@ export function GoalsForm({ profile, submitLabel, onDone }: { profile: Profile; 
     fat: str(profile.fat_goal),
   });
 
+  // Per-weekday calorie goals, Sunday first like getDay(); '' = that day uses the usual goal above.
+  // `day_calorie_goals` is undefined until supabase/updates/003 adds the column.
+  const dayGoalsReady = profile.day_calorie_goals !== undefined;
+  const [dayGoals, setDayGoals] = useState<string[]>(() =>
+    Array.from({ length: 7 }, (_, d) => str(profile.day_calorie_goals?.[d]))
+  );
+  const [spread, setSpread] = useState<Spread>(profile.day_calorie_goals?.some((g) => g != null) ? 'day' : 'same');
+
   const update = useUpdateProfile();
   const logWeight = useLogWeight();
 
@@ -38,9 +48,26 @@ export function GoalsForm({ profile, submitLabel, onDone }: { profile: Profile; 
     setTargets({ calories: String(t.calories), protein: String(t.protein), carbs: String(t.carbs), fat: String(t.fat) });
   }
 
+  function pickSpread(next: Spread) {
+    if (next === 'day' && !dayGoalsReady) {
+      return dialog('One-time setup needed', 'Run supabase/updates/003-day-calorie-goals.sql in the Supabase SQL Editor, then try again.');
+    }
+    setSpread(next);
+  }
+
   async function save() {
     const calorie_goal = Number(targets.calories);
     if (!calorie_goal) return dialog('Set a calorie goal', 'Tap "Calculate" or type one in.');
+
+    let day_calorie_goals: (number | null)[] | null = null;
+    if (spread === 'day') {
+      const parsed = dayGoals.map((v) => (v.trim() ? Math.round(Number(v)) : null));
+      const bad = parsed.findIndex((g) => g !== null && !(g > 0));
+      if (bad !== -1) return dialog('Check your daily goals', `${WEEKDAY_NAMES[bad]} needs a number of calories, or leave it blank to use ${calorie_goal} kcal.`);
+      // Every day blank is the same as one goal for every day.
+      if (parsed.some((g) => g !== null)) day_calorie_goals = parsed;
+    }
+
     try {
       await update.mutateAsync({
         sex,
@@ -53,6 +80,8 @@ export function GoalsForm({ profile, submitLabel, onDone }: { profile: Profile; 
         protein_goal: Number(targets.protein) || 0,
         carbs_goal: Number(targets.carbs) || 0,
         fat_goal: Number(targets.fat) || 0,
+        // Left out before update 003, so goals still save without the column.
+        ...(dayGoalsReady ? { day_calorie_goals } : {}),
         onboarded: true,
       });
       if (stats.weightKg && stats.weightKg !== profile.weight_kg) await logWeight.mutateAsync(stats.weightKg);
@@ -98,7 +127,39 @@ export function GoalsForm({ profile, submitLabel, onDone }: { profile: Profile; 
           <Txt variant="heading">Daily targets</Txt>
           <Button title="Calculate" variant="secondary" onPress={calculate} style={{ height: 36 }} />
         </Row>
-        <Field label="Calories" suffix="kcal" keyboardType="number-pad" value={targets.calories} onChangeText={(v) => setTargets({ ...targets, calories: v })} />
+        <Field
+          label={spread === 'day' ? 'Usual calories' : 'Calories'}
+          suffix="kcal"
+          keyboardType="number-pad"
+          value={targets.calories}
+          onChangeText={(v) => setTargets({ ...targets, calories: v })}
+        />
+        <Segmented
+          value={spread}
+          onChange={pickSpread}
+          options={[{ value: 'same', label: 'Same every day' }, { value: 'day', label: 'Varies by day' }]}
+        />
+        {spread === 'day' ? (
+          <View style={{ gap: Space.sm }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm }}>
+              {WEEK_ORDER.map((d) => (
+                <Field
+                  key={d}
+                  style={{ flexBasis: '30%', flexGrow: 0, flexShrink: 1, minWidth: 90 }}
+                  label={WEEKDAY_NAMES[d].slice(0, 3)}
+                  suffix="kcal"
+                  keyboardType="number-pad"
+                  value={dayGoals[d]}
+                  placeholder={targets.calories || undefined}
+                  onChangeText={(v) => setDayGoals(dayGoals.map((g, i) => (i === d ? v : g)))}
+                />
+              ))}
+            </View>
+            <Txt variant="caption" color={C.textDim}>
+              Days left blank use your usual goal. Leftovers and overshoot still carry into the next day.
+            </Txt>
+          </View>
+        ) : null}
         <Row gap={Space.md}>
           <Field style={{ flex: 1 }} label="Protein" suffix="g" keyboardType="number-pad" value={targets.protein} onChangeText={(v) => setTargets({ ...targets, protein: v })} />
           <Field style={{ flex: 1 }} label="Carbs" suffix="g" keyboardType="number-pad" value={targets.carbs} onChangeText={(v) => setTargets({ ...targets, carbs: v })} />

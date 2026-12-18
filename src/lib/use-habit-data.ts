@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { useDailyCalories, useExercises, useHabitLogs, useHabitPauses, useHabits, useProfile, useWorkouts } from './data';
 import { addDays, todayKey } from './dates';
 import { effectiveLogs, type AutoInputs } from './habits';
+import { baseGoalOn } from './nutrition';
 import type { HabitPause } from './types';
 
 /**
@@ -31,7 +32,7 @@ export function useHabitData() {
       burned.set(w.log_date, (burned.get(w.log_date) ?? 0) + w.calories_burned);
       (kind.get(w.exercise_id) === 'cardio' ? cardioDays : strengthDays).add(w.log_date);
     }
-    return { eaten, burned, cardioDays, strengthDays, calorieGoal: profile.calorie_goal };
+    return { eaten, burned, cardioDays, strengthDays, baseGoalOn: (d: string) => baseGoalOn(profile, d) };
   }, [hasAuto, profile, exercises, workouts, eaten]);
 
   const pauseList: HabitPause[] = useMemo(() => pauses.data ?? [], [pauses.data]);

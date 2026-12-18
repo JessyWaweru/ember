@@ -11,6 +11,7 @@ import { C, glowShadow, gradient, Space } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useExercises, useProfile, useUpdateProfile, useWeights, useWorkouts } from '@/lib/data';
 import { dayStreaks, todayKey } from '@/lib/dates';
+import { weekGoalRange } from '@/lib/nutrition';
 import { countSessions } from '@/lib/sessions';
 import { sound } from '@/lib/sound';
 import { supabase } from '@/lib/supabase';
@@ -45,6 +46,12 @@ export default function Me() {
   // Reached from a link or a reload, this page can render before the profile has arrived.
   const { data: profile } = useProfile();
   return profile ? <MeBody profile={profile} /> : <Loading />;
+}
+
+/** "2,000", or "1,800–2,000" when the goal differs between days of the week. */
+function calorieLabel(profile: Profile) {
+  const { min, max } = weekGoalRange(profile);
+  return min === max ? fmt(min) : `${fmt(min)}–${fmt(max)}`;
 }
 
 function MeBody({ profile }: { profile: Profile }) {
@@ -156,7 +163,7 @@ function MeBody({ profile }: { profile: Profile }) {
             icon="target"
             color={C.accent}
             title="Goals"
-            detail={`${fmt(profile.calorie_goal)} kcal · P ${profile.protein_goal}g · C ${profile.carbs_goal}g · F ${profile.fat_goal}g`}
+            detail={`${calorieLabel(profile)} kcal · P ${profile.protein_goal}g · C ${profile.carbs_goal}g · F ${profile.fat_goal}g`}
             onPress={() => router.push('/goals')}
           />
           <SettingRow

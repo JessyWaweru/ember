@@ -44,13 +44,13 @@ export const HABIT_TEMPLATES: Template[] = [
 
 export const PAUSE_REASONS = ['Rest day', 'Sick', 'Injured', 'Travelling', 'Busy week', 'Deload'];
 
-/** What the auto habits read: daily calories eaten/burned, workout days by type, and the calorie goal. */
+/** What the auto habits read: daily calories eaten/burned, workout days by type, and each day's base calorie goal. */
 export type AutoInputs = {
   eaten: Map<string, number>;
   burned: Map<string, number>;
   cardioDays: Set<string>;
   strengthDays: Set<string>;
-  calorieGoal: number;
+  baseGoalOn: (date: string) => number;
 };
 
 /** Does a pause cover this habit on this day? */
@@ -71,7 +71,7 @@ export function effectiveLogs(habits: Habit[], logs: HabitLog[], pauses: HabitPa
     for (const h of habits) {
       if (!h.auto) continue;
       // Calories carried day to day (see nextCarry), walked forward a day at a time.
-      let carry = rolledCarry(auto.calorieGoal, auto.eaten, createdKey(h));
+      let carry = rolledCarry(auto.baseGoalOn, auto.eaten, createdKey(h));
       // Over-budget days not made up for yet. They clear once a later finished day is on budget with nothing left
       // owed; a day with nothing logged ends the run and they stay slips.
       let slips: string[] = [];
@@ -83,8 +83,9 @@ export function effectiveLogs(habits: Habit[], logs: HabitLog[], pauses: HabitPa
       };
       for (const key of dateRange(createdKey(h), today)) {
         const eaten = auto.eaten.get(key);
-        const dayGoal = goalFor(auto.calorieGoal, carry);
-        carry = eaten === undefined ? 0 : nextCarry(auto.calorieGoal, carry, eaten);
+        const base = auto.baseGoalOn(key);
+        const dayGoal = goalFor(base, carry);
+        carry = eaten === undefined ? 0 : nextCarry(base, carry, eaten);
         if (h.auto === 'calorie_cap') {
           if (eaten === undefined) settle(false);
           else if (eaten > dayGoal) slips.push(key);
