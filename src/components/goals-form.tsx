@@ -160,6 +160,11 @@ export function GoalsForm({ profile, submitLabel, onDone }: { profile: Profile; 
             </Txt>
           </View>
         ) : null}
+        {profile.onboarded ? (
+          <Txt variant="caption" color={C.textFaint}>
+            A new calorie goal applies from today. Past days keep the goal they had.
+          </Txt>
+        ) : null}
         <Row gap={Space.md}>
           <Field style={{ flex: 1 }} label="Protein" suffix="g" keyboardType="number-pad" value={targets.protein} onChangeText={(v) => setTargets({ ...targets, protein: v })} />
           <Field style={{ flex: 1 }} label="Carbs" suffix="g" keyboardType="number-pad" value={targets.carbs} onChangeText={(v) => setTargets({ ...targets, carbs: v })} />

@@ -13,6 +13,7 @@ export function useBudget() {
   const profile = useProfile().data;
   const calorieGoal = profile?.calorie_goal ?? 0;
   const dayGoals = profile?.day_calorie_goals;
+  const goalHistory = profile?.goal_history;
   // Same query the habits use, so it's shared from cache.
   const eaten = useDailyCalories(addDays(todayKey(), -400)).data;
   const workouts = useWorkouts().data;
@@ -20,7 +21,8 @@ export function useBudget() {
   return useMemo(() => {
     const burnedBy = new Map<string, number>();
     for (const w of workouts ?? []) burnedBy.set(w.log_date, (burnedBy.get(w.log_date) ?? 0) + w.calories_burned);
-    const baseOn = (d: string) => baseGoalOn({ calorie_goal: calorieGoal, day_calorie_goals: dayGoals }, d);
+    const baseOn = (d: string) =>
+      baseGoalOn({ calorie_goal: calorieGoal, day_calorie_goals: dayGoals, goal_history: goalHistory }, d);
     const carriedOn = (d: string) => (eaten ? rolledCarry(baseOn, eaten, d) : 0);
     const goalOn = (d: string) => goalFor(baseOn(d), carriedOn(d));
     const burnedOn = (d: string) => burnedBy.get(d) ?? 0;
@@ -35,5 +37,5 @@ export function useBudget() {
       /** what the day allows: just its goal. Exercise doesn't buy extra food. */
       budgetOn: goalOn,
     };
-  }, [calorieGoal, dayGoals, eaten, workouts]);
+  }, [calorieGoal, dayGoals, goalHistory, eaten, workouts]);
 }

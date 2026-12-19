@@ -4,6 +4,12 @@ export type Sex = 'male' | 'female';
 export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'very_active';
 export type GoalType = 'lose' | 'maintain' | 'gain';
 
+export type CalorieGoalSettings = {
+  effective_from: string;
+  calorie_goal: number;
+  day_calorie_goals: (number | null)[] | null;
+};
+
 export type Profile = {
   id: string;
   display_name: string | null;
@@ -20,6 +26,8 @@ export type Profile = {
    * supabase/updates/003 has been run.
    */
   day_calorie_goals?: (number | null)[] | null;
+  /** Sorted oldest first, attached on fetch, never sent to the profiles table; missing/empty = use calorie_goal/day_calorie_goals. */
+  goal_history?: CalorieGoalSettings[];
   protein_goal: number;
   carbs_goal: number;
   fat_goal: number;

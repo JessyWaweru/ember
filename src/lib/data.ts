@@ -5,6 +5,7 @@ import { addDays, todayKey } from './dates';
 import { createdKey } from './habits';
 import { supabase } from './supabase';
 import type {
+  CalorieGoalSettings,
   Exercise,
   ExerciseKind,
   Habit,
@@ -41,7 +42,18 @@ export function useProfile() {
   const id = useUid();
   return useQuery({
     queryKey: ['profile', id],
-    queryFn: () => unwrap<Profile>(supabase.from('profiles').select('*').eq('id', id).single()),
+    queryFn: async () => {
+      const [profile, historyRes] = await Promise.all([
+        unwrap<Profile>(supabase.from('profiles').select('*').eq('id', id).single()),
+        supabase
+          .from('calorie_goal_history')
+          .select('effective_from, calorie_goal, day_calorie_goals')
+          .order('effective_from'),
+      ]);
+      const rows: CalorieGoalSettings[] =
+        historyRes.error || !historyRes.data ? [] : (historyRes.data as CalorieGoalSettings[]);
+      return { ...profile, goal_history: rows };
+    },
   });
 }
 
@@ -49,8 +61,43 @@ export function useUpdateProfile() {
   const id = useUid();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (patch: Partial<Profile>) =>
-      unwrap(supabase.from('profiles').update(patch).eq('id', id).select().single()),
+    mutationFn: async (patch: Partial<Profile>) => {
+      const clean = { ...patch };
+      delete clean.goal_history;
+      const prev = qc.getQueryData<Profile>(['profile', id]);
+      const updated = await unwrap<Profile>(
+        supabase.from('profiles').update(clean).eq('id', id).select().single()
+      );
+      if (prev) {
+        const calorie_goal = patch.calorie_goal ?? prev.calorie_goal;
+        const day_calorie_goals =
+          'day_calorie_goals' in patch ? (patch.day_calorie_goals ?? null) : (prev.day_calorie_goals ?? null);
+        const changed =
+          calorie_goal !== prev.calorie_goal ||
+          JSON.stringify(day_calorie_goals) !== JSON.stringify(prev.day_calorie_goals ?? null);
+        if (changed) {
+          if (prev.onboarded && !prev.goal_history?.length) {
+            await supabase.from('calorie_goal_history').upsert(
+              {
+                effective_from: '2000-01-01',
+                calorie_goal: prev.calorie_goal,
+                day_calorie_goals: prev.day_calorie_goals ?? null,
+              },
+              { onConflict: 'user_id,effective_from' }
+            );
+          }
+          await supabase.from('calorie_goal_history').upsert(
+            {
+              effective_from: todayKey(),
+              calorie_goal,
+              day_calorie_goals,
+            },
+            { onConflict: 'user_id,effective_from' }
+          );
+        }
+      }
+      return updated;
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['profile'] }),
   });
 }

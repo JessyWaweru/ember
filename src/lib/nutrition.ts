@@ -81,13 +81,25 @@ export function estimateRepBurn(name: string, reps: number, weightKg: number) {
 export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 export const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-type GoalSource = Pick<Profile, 'calorie_goal' | 'day_calorie_goals'>;
+type GoalSource = Pick<Profile, 'calorie_goal' | 'day_calorie_goals' | 'goal_history'>;
+
+/** The calorie goals in force on `date` (from `goal_history`, or the current goals if none). */
+export function goalsOn(p: GoalSource, date: string): Pick<Profile, 'calorie_goal' | 'day_calorie_goals'> {
+  const history = p.goal_history;
+  if (!history || history.length === 0) return p;
+  let active = history[0];
+  for (const row of history) {
+    if (row.effective_from <= date) active = row;
+    else break;
+  }
+  return active;
+}
 
 /** The goal for a weekday (0 = Sunday): its own goal if one is set, otherwise the everyday calorie_goal. */
 export const weekdayGoal = (p: GoalSource, day: number) => p.day_calorie_goals?.[day] || p.calorie_goal;
 
-/** A day's base calorie goal, before any carry-over: that weekday's goal (see weekdayGoal). */
-export const baseGoalOn = (p: GoalSource, date: string) => weekdayGoal(p, weekday(date));
+/** A day's base calorie goal, before any carry-over: that weekday's goal on that date (see goalsOn & weekdayGoal). */
+export const baseGoalOn = (p: GoalSource, date: string) => weekdayGoal(goalsOn(p, date), weekday(date));
 
 /** Lowest and highest of the seven weekday goals; equal when every day has the same goal. */
 export function weekGoalRange(p: GoalSource): { min: number; max: number } {

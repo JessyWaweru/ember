@@ -153,6 +153,17 @@ create table if not exists public.habit_settings (
   unique (habit_id, effective_from)
 );
 
+-- Dated history of calorie goals, so changing your goal never re-grades past days.
+create table if not exists public.calorie_goal_history (
+  id                uuid primary key default gen_random_uuid(),
+  user_id           uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  effective_from    date not null,          -- applies from this day until the next row
+  calorie_goal      int not null check (calorie_goal > 0),
+  day_calorie_goals int[] check (day_calorie_goals is null or (cardinality(day_calorie_goals) = 7 and 0 < all (day_calorie_goals))),
+  created_at        timestamptz not null default now(),
+  unique (user_id, effective_from)
+);
+
 -- ───────────────────────── row level security ─────────────────────────
 -- Every user can only see and change their own rows.
 alter table public.profiles     enable row level security;
@@ -163,7 +174,8 @@ alter table public.workout_logs enable row level security;
 alter table public.habits       enable row level security;
 alter table public.habit_logs   enable row level security;
 alter table public.habit_pauses   enable row level security;
-alter table public.habit_settings enable row level security;
+alter table public.habit_settings       enable row level security;
+alter table public.calorie_goal_history enable row level security;
 
 drop policy if exists "own profile" on public.profiles;
 create policy "own profile" on public.profiles
@@ -172,7 +184,7 @@ create policy "own profile" on public.profiles
 do $$
 declare t text;
 begin
-  foreach t in array array['meals', 'weight_logs', 'exercises', 'workout_logs', 'habits', 'habit_logs', 'habit_pauses', 'habit_settings'] loop
+  foreach t in array array['meals', 'weight_logs', 'exercises', 'workout_logs', 'habits', 'habit_logs', 'habit_pauses', 'habit_settings', 'calorie_goal_history'] loop
     execute format('drop policy if exists "own rows" on public.%I', t);
     execute format(
       'create policy "own rows" on public.%I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
