@@ -139,6 +139,20 @@ create table if not exists public.habit_pauses (
 );
 create index if not exists habit_pauses_user on public.habit_pauses (user_id, start_date);
 
+-- Dated history of habit grading settings, so editing a habit never re-grades past days.
+create table if not exists public.habit_settings (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  habit_id       uuid not null references public.habits(id) on delete cascade,
+  effective_from date not null,           -- applies from this day until the next row
+  days           int[] not null,
+  target_count   int not null check (target_count >= 1),
+  kind           text not null check (kind in ('good', 'bad')),
+  auto           text check (auto in ('calorie_cap', 'cardio', 'strength', 'food_log')),
+  created_at     timestamptz not null default now(),
+  unique (habit_id, effective_from)
+);
+
 -- ───────────────────────── row level security ─────────────────────────
 -- Every user can only see and change their own rows.
 alter table public.profiles     enable row level security;
@@ -148,7 +162,8 @@ alter table public.exercises    enable row level security;
 alter table public.workout_logs enable row level security;
 alter table public.habits       enable row level security;
 alter table public.habit_logs   enable row level security;
-alter table public.habit_pauses enable row level security;
+alter table public.habit_pauses   enable row level security;
+alter table public.habit_settings enable row level security;
 
 drop policy if exists "own profile" on public.profiles;
 create policy "own profile" on public.profiles
@@ -157,7 +172,7 @@ create policy "own profile" on public.profiles
 do $$
 declare t text;
 begin
-  foreach t in array array['meals', 'weight_logs', 'exercises', 'workout_logs', 'habits', 'habit_logs', 'habit_pauses'] loop
+  foreach t in array array['meals', 'weight_logs', 'exercises', 'workout_logs', 'habits', 'habit_logs', 'habit_pauses', 'habit_settings'] loop
     execute format('drop policy if exists "own rows" on public.%I', t);
     execute format(
       'create policy "own rows" on public.%I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t);

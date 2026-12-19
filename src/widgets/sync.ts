@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 import { useDailyCalories, useExercises, useMeals, useProfile, useWorkouts } from '@/lib/data';
 import { addDays, dayEndsAt, fromDateKey, todayKey } from '@/lib/dates';
-import { dayStatus, habitStats, isScheduled, logsByDate } from '@/lib/habits';
+import { dayStatus, habitStats, isScheduled, logsByDate, settingsOn } from '@/lib/habits';
 import { baseGoalOn, goalFor, rolledCarry } from '@/lib/nutrition';
 import { countSessions } from '@/lib/sessions';
 import { overallRank, rankExercise } from '@/lib/tiers';
@@ -115,7 +115,7 @@ export function useWidgetSync() {
           const logs = logsByDate(h.id, habitLogs);
           // Tomorrow (the midnight entry) has no logs yet: good habits start open, bad ones clean.
           const status =
-            day === today ? dayStatus(h, logs.get(day), day) : !isScheduled(h, day) ? 'off' : h.kind === 'bad' ? 'done' : 'open';
+            day === today ? dayStatus(h, logs.get(day), day) : !isScheduled(h, day) ? 'off' : settingsOn(h, day).kind === 'bad' ? 'done' : 'open';
           return { h, status, streak: habitStats(h, logs).current };
         })
         .filter((x) => x.status !== 'off' && x.status !== 'skipped')

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 
 import { useDailyCalories, useExercises, useHabitLogs, useHabitPauses, useHabits, useProfile, useWorkouts } from './data';
 import { addDays, todayKey } from './dates';
-import { effectiveLogs, type AutoInputs } from './habits';
+import { effectiveLogs, everAuto, type AutoInputs } from './habits';
 import { baseGoalOn } from './nutrition';
 import type { HabitPause } from './types';
 
@@ -15,7 +15,7 @@ export function useHabitData() {
   const logs = useHabitLogs();
   // Before the pauses table exists (update 001 not run yet) this errors; habits still work without pauses.
   const pauses = useHabitPauses();
-  const hasAuto = !!habits.data?.some((h) => h.auto);
+  const hasAuto = !!habits.data?.some(everAuto);
 
   const profile = useProfile().data;
   const exercises = useExercises().data;

@@ -35,7 +35,7 @@ export default function HabitEdit() {
     try {
       // Only send `auto` when it's on or being switched off.
       const auto = form.auto ?? (existing?.auto ? null : undefined);
-      await save.mutateAsync({ ...form, auto, name: form.name.trim(), emoji: form.emoji || '✅', id: existing?.id });
+      await save.mutateAsync({ ...form, auto, name: form.name.trim(), emoji: form.emoji || '✅', id: existing?.id, existing });
       sound.success();
       router.back();
     } catch (e) {
@@ -144,6 +144,11 @@ export default function HabitEdit() {
             );
           })}
         </Row>
+        {existing ? (
+          <Txt variant="caption" color={C.textFaint}>
+            Changes to type, target, days and auto-tracking apply from today. Past days keep the settings they had.
+          </Txt>
+        ) : null}
 
         <Txt variant="caption" color={C.textDim}>Time of day</Txt>
         <Segmented<HabitSection>

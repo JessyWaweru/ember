@@ -1,6 +1,6 @@
 import { addDays, dayKeyOf, dateRange, todayKey, weekday } from './dates';
 import { goalFor, nextCarry, rolledCarry } from './nutrition';
-import type { Habit, HabitAuto, HabitLog, HabitPause, HabitSection } from './types';
+import type { Habit, HabitAuto, HabitLog, HabitPause, HabitSection, HabitSettings } from './types';
 
 export const HABIT_COLORS = ['#22C55E', '#A78BFA', '#F472B6', '#38BDF8', '#FACC15', '#FB923C', '#F87171', '#2DD4BF'];
 
@@ -69,7 +69,7 @@ export function effectiveLogs(habits: Habit[], logs: HabitLog[], pauses: HabitPa
 
   if (auto) {
     for (const h of habits) {
-      if (!h.auto) continue;
+      if (!everAuto(h)) continue;
       // Calories carried day to day (see nextCarry), walked forward a day at a time.
       let carry = rolledCarry(auto.baseGoalOn, auto.eaten, createdKey(h));
       // Over-budget days not made up for yet. They clear once a later finished day is on budget with nothing left
@@ -82,19 +82,21 @@ export function effectiveLogs(habits: Habit[], logs: HabitLog[], pauses: HabitPa
         slips = [];
       };
       for (const key of dateRange(createdKey(h), today)) {
+        const s = settingsOn(h, key);
         const eaten = auto.eaten.get(key);
         const base = auto.baseGoalOn(key);
         const dayGoal = goalFor(base, carry);
         carry = eaten === undefined ? 0 : nextCarry(base, carry, eaten);
-        if (h.auto === 'calorie_cap') {
+        if (s.auto === 'calorie_cap') {
           if (eaten === undefined) settle(false);
           else if (eaten > dayGoal) slips.push(key);
           else if (key < today && carry >= 0) settle(true);
           continue;
         }
-        if (out.has(`${h.id}|${key}`)) continue;
-        if (h.auto === 'food_log' ? auto.eaten.has(key) : (h.auto === 'cardio' ? auto.cardioDays : auto.strengthDays).has(key)) {
-          put(h, key, { count: h.target_count, status: 'done' });
+        if (slips.length) settle(false);
+        if (!s.auto || out.has(`${h.id}|${key}`)) continue;
+        if (s.auto === 'food_log' ? auto.eaten.has(key) : (s.auto === 'cardio' ? auto.cardioDays : auto.strengthDays).has(key)) {
+          put(h, key, { count: s.target_count, status: 'done' });
         }
       }
       settle(false);
@@ -107,7 +109,7 @@ export function effectiveLogs(habits: Habit[], logs: HabitLog[], pauses: HabitPa
       if (p.habit_id !== null && p.habit_id !== h.id) continue;
       for (const key of dateRange(p.start_date, end)) {
         const existing = out.get(`${h.id}|${key}`);
-        if (existing?.status === 'done' && existing.count >= h.target_count) continue;
+        if (existing?.status === 'done' && existing.count >= settingsOn(h, key).target_count) continue;
         put(h, key, { count: 0, status: 'skipped', pause: p });
       }
     }
@@ -124,7 +126,30 @@ export const currentPauses = (pauses: HabitPause[]) => {
 /** Streak milestones, GRIT-style achievements. */
 export const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365];
 
-export const isScheduled = (habit: Habit, key: string) => habit.days.includes(weekday(key));
+/** Grading settings in force for `habit` on `key`. */
+export function settingsOn(habit: Habit, key: string): HabitSettings {
+  const history = habit.history;
+  if (!history || history.length === 0) {
+    return {
+      habit_id: habit.id,
+      effective_from: createdKey(habit),
+      days: habit.days,
+      target_count: habit.target_count,
+      kind: habit.kind,
+      auto: habit.auto,
+    };
+  }
+  let active = history[0];
+  for (const row of history) {
+    if (row.effective_from <= key) active = row;
+    else break;
+  }
+  return active;
+}
+
+export const everAuto = (h: Habit) => !!h.auto || !!h.history?.some((s) => s.auto);
+
+export const isScheduled = (habit: Habit, key: string) => settingsOn(habit, key).days.includes(weekday(key));
 
 export function logsByDate(habitId: string, logs: HabitLog[]): Map<string, HabitLog> {
   const m = new Map<string, HabitLog>();
@@ -145,22 +170,24 @@ export const createdKey = (habit: Habit) => dayKeyOf(new Date(habit.created_at))
 
 export function dayStatus(habit: Habit, log: HabitLog | undefined, key: string): DayStatus {
   if (log?.status === 'skipped') return 'skipped';
-  if (habit.kind === 'bad') {
+  const s = settingsOn(habit, key);
+  if (s.kind === 'bad') {
     if (log?.status === 'failed') return 'failed';
     if (key < createdKey(habit) || key > todayKey()) return 'off';
-    return isScheduled(habit, key) ? 'done' : 'off';
+    return s.days.includes(weekday(key)) ? 'done' : 'off';
   }
-  const done = log?.status === 'done' && log.count >= habit.target_count;
+  const done = log?.status === 'done' && log.count >= s.target_count;
   // A good habit done on an unscheduled day still shows as done (bonus), but never breaks anything.
-  if (!isScheduled(habit, key)) return done ? 'done' : 'off';
+  if (!s.days.includes(weekday(key))) return done ? 'done' : 'off';
   return done ? 'done' : 'open';
 }
 
 /** How much of a day's habit is done, 0–1: a habit with a count (e.g. 1 of 2) earns part credit. */
-export function dayCredit(habit: Habit, log: HabitLog | undefined, status: DayStatus): number {
+export function dayCredit(habit: Habit, log: HabitLog | undefined, status: DayStatus, key: string): number {
   if (status === 'done') return 1;
-  if (habit.kind === 'good' && status === 'open' && log?.status === 'done' && log.count > 0) {
-    return Math.min(1, log.count / Math.max(1, habit.target_count));
+  const s = settingsOn(habit, key);
+  if (s.kind === 'good' && status === 'open' && log?.status === 'done' && log.count > 0) {
+    return Math.min(1, log.count / Math.max(1, s.target_count));
   }
   return 0;
 }
@@ -203,7 +230,7 @@ export function habitStats(habit: Habit, logs: Map<string, HabitLog>): HabitStat
   const range = dateRange(from, today);
   for (const day of range) {
     const s = status(day);
-    creditAll += dayCredit(habit, logs.get(day), s);
+    creditAll += dayCredit(habit, logs.get(day), s, day);
     if (s === 'done') {
       total++;
       best = Math.max(best, ++run);
@@ -218,7 +245,7 @@ export function habitStats(habit: Habit, logs: Map<string, HabitLog>): HabitStat
     if (s === 'off' || s === 'skipped') continue;
     counted++;
     // A day part-way to its count (1 of 2) counts as half done.
-    hit += dayCredit(habit, logs.get(d), s);
+    hit += dayCredit(habit, logs.get(d), s, d);
   }
 
   return {
@@ -266,7 +293,7 @@ export function dayProgress(habits: Habit[], maps: Map<string, Map<string, Habit
     if (s === 'off' || s === 'skipped') continue;
     total++;
     if (s === 'done') done++;
-    credit += dayCredit(h, log, s);
+    credit += dayCredit(h, log, s, key);
   }
   return { done, credit, total };
 }

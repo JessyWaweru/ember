@@ -61,6 +61,15 @@ export type WorkoutLog = {
 };
 export type NewWorkoutLog = Omit<WorkoutLog, 'id' | 'created_at'>;
 
+export type HabitSettings = {
+  habit_id: string;
+  effective_from: string;
+  days: number[];
+  target_count: number;
+  kind: HabitKind;
+  auto: HabitAuto | null;
+};
+
 export type Habit = {
   id: string;
   name: string;
@@ -75,6 +84,8 @@ export type Habit = {
   archived: boolean;
   sort_order: number;
   created_at: string;
+  /** Sorted oldest first, attached on fetch; missing/empty = use the habit's own fields. */
+  history?: HabitSettings[];
 };
 // `auto` is left out (undefined) when it doesn't change, so habits save even before update 001 adds the column.
 export type NewHabit = Pick<Habit, 'name' | 'emoji' | 'color' | 'days' | 'target_count' | 'kind' | 'section'> & { auto?: HabitAuto | null };

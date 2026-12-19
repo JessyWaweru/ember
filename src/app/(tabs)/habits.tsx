@@ -10,8 +10,8 @@ import { Button, Card, Empty, Icon, IconButton, PageHeader, Ring, Row, Screen, T
 import { WeekStrip } from '@/components/week-strip';
 import { C, Space } from '@/constants/theme';
 import { useDayEnd } from '@/lib/auth';
-import { dayEndLabel, prettyDay, weekday } from '@/lib/dates';
-import { currentPauses, dayCredit, dayStatus, logsByDate, perfectDayStreak, SECTIONS } from '@/lib/habits';
+import { dayEndLabel, prettyDay } from '@/lib/dates';
+import { currentPauses, dayCredit, dayStatus, isScheduled, logsByDate, perfectDayStreak, SECTIONS } from '@/lib/habits';
 import { useHabitData } from '@/lib/use-habit-data';
 import { useToday } from '@/lib/use-today';
 
@@ -32,7 +32,7 @@ export default function Habits() {
       .map((h) => {
         const log = maps.get(h.id)?.get(d);
         const s = dayStatus(h, log, d);
-        return s === 'off' || s === 'skipped' ? null : dayCredit(h, log, s);
+        return s === 'off' || s === 'skipped' ? null : dayCredit(h, log, s, d);
       })
       .filter((c): c is number => c !== null);
     return credits.length ? credits.reduce((a, b) => a + b, 0) / credits.length : 0;
@@ -40,12 +40,12 @@ export default function Habits() {
 
   const todays = habits
     .map((h) => ({ h, s: dayStatus(h, maps.get(h.id)?.get(date), date) }))
-    .filter(({ h, s }) => s !== 'off' || h.days.includes(weekday(date)));
+    .filter(({ h, s }) => s !== 'off' || isScheduled(h, date));
   const doneCount = todays.filter((x) => x.s === 'done').length;
   const countable = todays.filter((x) => x.s !== 'skipped').length;
   const perfectDay = countable > 0 && doneCount === countable;
   const dayPct = countable
-    ? todays.filter((x) => x.s !== 'skipped').reduce((sum, { h, s }) => sum + dayCredit(h, maps.get(h.id)?.get(date), s), 0) / countable
+    ? todays.filter((x) => x.s !== 'skipped').reduce((sum, { h, s }) => sum + dayCredit(h, maps.get(h.id)?.get(date), s, date), 0) / countable
     : 0;
 
   return (

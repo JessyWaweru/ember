@@ -5,7 +5,7 @@ import { dialog } from '@/components/dialog';
 import { C, glowShadow, gradient, Radius, Space } from '@/constants/theme';
 import { useSetHabitLog } from '@/lib/data';
 import { addDays, prettyDay, WEEKDAY_LETTERS, weekday } from '@/lib/dates';
-import { autoLabel, dayStatus, habitStats, type DayStatus } from '@/lib/habits';
+import { autoLabel, dayStatus, habitStats, settingsOn, type DayStatus } from '@/lib/habits';
 import { sound } from '@/lib/sound';
 import type { Habit, HabitLog } from '@/lib/types';
 
@@ -56,10 +56,11 @@ export function calorieCapDialog(habit: Habit, log: HabitLog | undefined, status
 export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<string, HabitLog>; date: string }) {
   const setLog = useSetHabitLog();
   const log = logs.get(date);
+  const st = settingsOn(habit, date);
   const status = dayStatus(habit, log, date);
   const stats = habitStats(habit, logs);
   const count = log?.status === 'done' ? log.count : 0;
-  const counted = habit.kind === 'good' && habit.target_count > 1;
+  const counted = st.kind === 'good' && st.target_count > 1;
   const base = { habit_id: habit.id, log_date: date };
 
   const pause = log?.pause;
@@ -68,10 +69,10 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
     tap();
     if (pause) return dialog(`${habit.name} is paused`, `${pause.reason}. Paused days never break your streak.`);
     // Auto habits are ticked by what you log; a manual skip can still be undone.
-    if (habit.auto && status !== 'skipped') {
-      return habit.auto === 'calorie_cap'
+    if (st.auto && status !== 'skipped') {
+      return st.auto === 'calorie_cap'
         ? calorieCapDialog(habit, log, status, date, setLog)
-        : dialog(habit.name, `Ticks itself off when you log ${habit.auto === 'cardio' ? 'a cardio' : 'a weights or bodyweight'} workout.`, [
+        : dialog(habit.name, `Ticks itself off when you log ${st.auto === 'cardio' ? 'a cardio' : 'a weights or bodyweight'} workout.`, [
             { text: 'Not now', style: 'cancel' },
             { text: 'Log workout', onPress: () => router.push({ pathname: '/log-workout', params: { date } }) },
           ]);
@@ -80,7 +81,7 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
       sound.undo();
       return setLog.mutate({ ...base, clear: true });
     }
-    if (habit.kind === 'bad') {
+    if (st.kind === 'bad') {
       if (status === 'failed') {
         sound.undo();
         return setLog.mutate({ ...base, clear: true });
@@ -96,7 +97,7 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
     }
     // A counted habit chimes once it reaches its target; steps before that just tick.
     const next = counted ? count + 1 : 1;
-    if (next >= habit.target_count) sound.complete();
+    if (next >= st.target_count) sound.complete();
     else sound.tick();
     setLog.mutate({ ...base, count: next, status: 'done' });
   }
@@ -139,7 +140,7 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
         </View>
 
         <View style={{ flex: 1, gap: 4 }}>
-          <Txt numberOfLines={1} style={{ fontWeight: '700', textDecorationLine: done && habit.kind === 'good' ? 'line-through' : 'none' }} color={done && habit.kind === 'good' ? C.textDim : C.text}>
+          <Txt numberOfLines={1} style={{ fontWeight: '700', textDecorationLine: done && st.kind === 'good' ? 'line-through' : 'none' }} color={done && st.kind === 'good' ? C.textDim : C.text}>
             {habit.name}
           </Txt>
           <Row gap={Space.sm} style={{ flexWrap: 'wrap', rowGap: 2 }}>
@@ -149,13 +150,13 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
                 <Txt variant="caption" color={C.accent} style={{ fontWeight: '800', fontVariant: ['tabular-nums'] }}>{stats.current}</Txt>
               </Row>
             ) : null}
-            {counted ? <Txt variant="caption" color={C.textDim}>{`${count}/${habit.target_count}`}</Txt> : null}
-            {habit.kind === 'bad' ? <Txt variant="caption" color={C.textDim}>{status === 'failed' ? 'Slipped' : 'Clean'}</Txt> : null}
+            {counted ? <Txt variant="caption" color={C.textDim}>{`${count}/${st.target_count}`}</Txt> : null}
+            {st.kind === 'bad' ? <Txt variant="caption" color={C.textDim}>{status === 'failed' ? 'Slipped' : 'Clean'}</Txt> : null}
             {status === 'skipped' && !pause ? <Txt variant="caption" color={C.textDim}>Skipped</Txt> : null}
-            {habit.auto && !pause ? (
+            {st.auto && !pause ? (
               <Row gap={3}>
                 <Icon name="bolt" size={12} color={C.textFaint} />
-                <Txt variant="caption" color={C.textFaint} style={{ fontSize: 12 }}>{`Auto · ${autoLabel(habit.auto).toLowerCase()}`}</Txt>
+                <Txt variant="caption" color={C.textFaint} style={{ fontSize: 12 }}>{`Auto · ${autoLabel(st.auto).toLowerCase()}`}</Txt>
               </Row>
             ) : null}
           </Row>
@@ -182,7 +183,7 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
 
         <Pressable onPress={press} onLongPress={menu} hitSlop={10} style={({ pressed }) => pressFx(pressed, 0.88)}>
           {counted && !done ? (
-            <Ring size={48} stroke={5} progress={count / habit.target_count} color={habit.color} glow>
+            <Ring size={48} stroke={5} progress={count / st.target_count} color={habit.color} glow>
               <Icon name="plus" size={18} color={habit.color} />
             </Ring>
           ) : (
@@ -200,7 +201,7 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
               ]}>
               {pause ? (
                 <Icon name="pause" size={18} color={C.carbs} />
-              ) : habit.kind === 'bad' ? (
+              ) : st.kind === 'bad' ? (
                 <Icon name={status === 'failed' ? 'close' : 'shield'} size={20} color={status === 'failed' ? '#fff' : C.ink} />
               ) : (
                 <Icon name="check" size={21} color={done ? C.ink : C.textFaint} />

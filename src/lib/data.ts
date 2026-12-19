@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from './auth';
 import { addDays, todayKey } from './dates';
+import { createdKey } from './habits';
 import { supabase } from './supabase';
 import type {
   Exercise,
@@ -10,6 +11,7 @@ import type {
   HabitLog,
   HabitLogStatus,
   HabitPause,
+  HabitSettings,
   Meal,
   MealType,
   NewHabit,
@@ -227,11 +229,31 @@ export function useDeleteWorkout() {
 
 // ───────────── habits ─────────────
 
+async function fetchHabitsWithHistory(
+  query: PromiseLike<{ data: Habit[] | null; error: { message: string } | null }>
+): Promise<Habit[]> {
+  const [habits, settingsRes] = await Promise.all([
+    unwrap<Habit[]>(query),
+    supabase
+      .from('habit_settings')
+      .select('habit_id, effective_from, days, target_count, kind, auto')
+      .order('effective_from'),
+  ]);
+  const rows: HabitSettings[] = settingsRes.error || !settingsRes.data ? [] : (settingsRes.data as HabitSettings[]);
+  const byHabit = new Map<string, HabitSettings[]>();
+  for (const r of rows) {
+    const list = byHabit.get(r.habit_id);
+    if (list) list.push(r);
+    else byHabit.set(r.habit_id, [r]);
+  }
+  return habits.map((h) => ({ ...h, history: byHabit.get(h.id) ?? [] }));
+}
+
 export function useHabits() {
   return useQuery({
     queryKey: ['habits'],
     queryFn: () =>
-      unwrap<Habit[]>(
+      fetchHabitsWithHistory(
         supabase.from('habits').select('*').eq('archived', false).order('sort_order').order('created_at')
       ),
   });
@@ -241,7 +263,7 @@ export function useHabits() {
 export function useAllHabits() {
   return useQuery({
     queryKey: ['habits', 'all'],
-    queryFn: () => unwrap<Habit[]>(supabase.from('habits').select('*').order('sort_order').order('created_at')),
+    queryFn: () => fetchHabitsWithHistory(supabase.from('habits').select('*').order('sort_order').order('created_at')),
   });
 }
 
@@ -321,13 +343,70 @@ export function useHabitLogs() {
   });
 }
 
+const sameDays = (a: number[], b: number[]) => {
+  if (a.length !== b.length) return false;
+  const sa = [...a].sort((x, y) => x - y);
+  const sb = [...b].sort((x, y) => x - y);
+  return sa.every((v, i) => v === sb[i]);
+};
+
 export function useSaveHabit() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...habit }: NewHabit & { id?: string }) =>
-      id
-        ? unwrap(supabase.from('habits').update(habit).eq('id', id))
-        : unwrap(supabase.from('habits').insert(habit)),
+    mutationFn: async ({ id, existing, ...habit }: NewHabit & { id?: string; existing?: Habit }) => {
+      if (!id) {
+        const created = await unwrap<Habit>(supabase.from('habits').insert(habit).select().single());
+        await supabase.from('habit_settings').upsert(
+          {
+            habit_id: created.id,
+            effective_from: todayKey(),
+            days: created.days,
+            target_count: created.target_count,
+            kind: created.kind,
+            auto: created.auto ?? null,
+          },
+          { onConflict: 'habit_id,effective_from' }
+        );
+        return created;
+      }
+
+      const updated = await unwrap(supabase.from('habits').update(habit).eq('id', id));
+      if (existing) {
+        const nextAuto = habit.auto === undefined ? existing.auto : habit.auto;
+        const changed =
+          !sameDays(habit.days, existing.days) ||
+          habit.target_count !== existing.target_count ||
+          habit.kind !== existing.kind ||
+          (nextAuto ?? null) !== (existing.auto ?? null);
+        if (changed) {
+          if (!existing.history?.length) {
+            await supabase.from('habit_settings').upsert(
+              {
+                habit_id: id,
+                effective_from: createdKey(existing),
+                days: existing.days,
+                target_count: existing.target_count,
+                kind: existing.kind,
+                auto: existing.auto ?? null,
+              },
+              { onConflict: 'habit_id,effective_from' }
+            );
+          }
+          await supabase.from('habit_settings').upsert(
+            {
+              habit_id: id,
+              effective_from: todayKey(),
+              days: habit.days,
+              target_count: habit.target_count,
+              kind: habit.kind,
+              auto: nextAuto ?? null,
+            },
+            { onConflict: 'habit_id,effective_from' }
+          );
+        }
+      }
+      return updated;
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['habits'] }),
   });
 }

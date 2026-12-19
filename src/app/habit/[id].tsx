@@ -9,7 +9,7 @@ import { C, Space } from '@/constants/theme';
 import { pauseSpan } from '@/components/pause-banner';
 import { useArchiveHabit, useSetHabitLog } from '@/lib/data';
 import { addDays, fromDateKey, prettyDay, toDateKey, todayKey, WEEKDAY_LETTERS } from '@/lib/dates';
-import { autoLabel, dayStatus, habitStats, logsByDate, MILESTONES } from '@/lib/habits';
+import { autoLabel, dayStatus, habitStats, logsByDate, MILESTONES, settingsOn } from '@/lib/habits';
 import type { Habit, HabitLog } from '@/lib/types';
 import { useHabitData } from '@/lib/use-habit-data';
 import { sound } from '@/lib/sound';
@@ -41,17 +41,18 @@ function MonthCalendar({ habit, logs }: { habit: Habit; logs: Map<string, HabitL
     const pause = logs.get(key)?.pause;
     if (pause) return dialog('Paused', `${pause.reason} · ${pauseSpan(pause)}`);
     const s = dayStatus(habit, logs.get(key), key);
-    if (habit.auto === 'calorie_cap') return calorieCapDialog(habit, logs.get(key), s, key, setLog);
-    if (habit.auto) return dialog(habit.name, `Tracked automatically (${autoLabel(habit.auto).toLowerCase()}).`);
+    const st = settingsOn(habit, key);
+    if (st.auto === 'calorie_cap') return calorieCapDialog(habit, logs.get(key), s, key, setLog);
+    if (st.auto) return dialog(habit.name, `Tracked automatically (${autoLabel(st.auto).toLowerCase()}).`);
     const base = { habit_id: habit.id, log_date: key };
-    if (habit.kind === 'bad') {
+    if (st.kind === 'bad') {
       if (s === 'failed') sound.undo();
       else sound.slip();
       setLog.mutate(s === 'failed' ? { ...base, clear: true } : { ...base, count: 1, status: 'failed' });
     } else {
       if (s === 'done') sound.undo();
       else sound.complete();
-      setLog.mutate(s === 'done' ? { ...base, clear: true } : { ...base, count: habit.target_count, status: 'done' });
+      setLog.mutate(s === 'done' ? { ...base, clear: true } : { ...base, count: st.target_count, status: 'done' });
     }
   }
 
@@ -116,7 +117,8 @@ function YearHeatmap({ habit, logs }: { habit: Habit; logs: Map<string, HabitLog
               {days.map((k) => {
                 const s = k > today ? 'off' : dayStatus(habit, logs.get(k), k);
                 const log = logs.get(k);
-                const partial = habit.kind === 'good' && s === 'open' && log?.status === 'done' && log.count > 0;
+                const st = settingsOn(habit, k);
+                const partial = st.kind === 'good' && s === 'open' && log?.status === 'done' && log.count > 0;
                 return (
                   <View
                     key={k}
@@ -125,7 +127,7 @@ function YearHeatmap({ habit, logs }: { habit: Habit; logs: Map<string, HabitLog
                       backgroundColor: partial ? habit.color : statusColor(s, habit.color),
                       borderWidth: !partial && isBlank(s) ? 1 : 0,
                       borderColor: C.border,
-                      opacity: partial ? 0.25 + 0.5 * (log!.count / habit.target_count) : s === 'off' ? 0.4 : 1,
+                      opacity: partial ? 0.25 + 0.5 * (log!.count / st.target_count) : s === 'off' ? 0.4 : 1,
                     }}
                   />
                 );
