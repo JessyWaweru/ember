@@ -49,7 +49,7 @@ export function calorieCapDialog(habit: Habit, log: HabitLog | undefined, status
     habit.name,
     log?.recovered
       ? `${day} went over budget, but a later day on budget made up for it.`
-      : 'Tracked from your food log: a day over its budget (goal, adjusted by the day before, + burned) is a slip until a later day comes in on budget.'
+      : 'Tracked from your food log: a day more than 200 kcal over its budget (goal, adjusted by the day before) is a slip until a later day comes in on budget.'
   );
 }
 

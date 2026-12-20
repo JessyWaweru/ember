@@ -14,6 +14,7 @@ import { useExercises, useMeals, useProfile, useRecentFoods, useWorkouts } from 
 import { addDays, dayStreaks, fromDateKey } from '@/lib/dates';
 import { dayProgress, logsByDate } from '@/lib/habits';
 import { relog, useMealActions } from '@/lib/meal-actions';
+import { isOverBudget } from '@/lib/nutrition';
 import { countSessions } from '@/lib/sessions';
 import type { Meal, MealType } from '@/lib/types';
 import { useBudget } from '@/lib/use-budget';
@@ -50,7 +51,7 @@ function Dial({ progress, over, left, budget, isToday }: { progress: number; ove
       </Svg>
       <Ring size={DIAL} stroke={17} progress={progress} color={C.danger} heat={!over} glow tip>
         <Txt variant="kicker" color={over ? C.danger : C.accent}>{over ? 'kcal over' : 'kcal left'}</Txt>
-        <Num variant="hero" value={Math.abs(left)} color={over ? C.danger : C.text} style={{ fontSize: 46, lineHeight: 56 }} />
+        <Num variant="hero" value={over ? Math.abs(left) : Math.max(0, left)} color={over ? C.danger : C.text} style={{ fontSize: 46, lineHeight: 56 }} />
         <Txt variant="caption" color={C.textDim}>{`of ${fmt(budget)} ${isToday ? 'today' : 'that day'}`}</Txt>
       </Ring>
     </View>
@@ -144,7 +145,7 @@ export default function Today() {
   // Burned calories don't add to what you can eat: the goal is the cap.
   const budget = goal;
   const left = budget - eaten;
-  const over = left < 0;
+  const over = isOverBudget(eaten, budget);
   const macro = (k: 'protein' | 'carbs' | 'fat') => meals.reduce((s, m) => s + m[k], 0);
 
   // Habits and training, summarised for the day in view.
@@ -232,7 +233,7 @@ export default function Today() {
         mark={(d) => {
           const had = d === date ? eaten : dailyEaten?.get(d) ?? 0;
           const cap = budgets.budgetOn(d);
-          return { progress: cap ? had / cap : 0, color: had > cap ? C.danger : C.accent };
+          return { progress: cap ? had / cap : 0, color: isOverBudget(had, cap) ? C.danger : C.accent };
         }}
       />
 

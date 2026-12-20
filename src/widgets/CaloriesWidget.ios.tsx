@@ -17,7 +17,8 @@ import type { CaloriesWidgetProps } from './types';
 const CaloriesWidget = (props: CaloriesWidgetProps, env: WidgetEnvironment) => {
   'widget';
   const remaining = props.goal - props.eaten;
-  const over = remaining < 0;
+  const over = props.eaten > props.goal + 200;
+  const display = over ? Math.abs(remaining) : Math.max(0, remaining);
   const used = Math.min(1, Math.max(0, props.eaten / Math.max(1, props.goal)));
   const macro = (label: string, value: number, goal: number, color: string) => (
     <VStack alignment="leading" spacing={2}>
@@ -44,7 +45,7 @@ const CaloriesWidget = (props: CaloriesWidgetProps, env: WidgetEnvironment) => {
             {over ? '🔥 Over by' : '🔥 Remaining'}
           </Text>
           <Text modifiers={[font({ size: 34, weight: 'heavy', design: 'rounded' }), monospacedDigit(), foregroundStyle(over ? '#EF4444' : '#F5F5F7')]}>
-            {`${Math.abs(remaining)}`}
+            {`${display}`}
           </Text>
           <Text modifiers={[font({ size: 11 }), foregroundStyle('#9A9AA3')]}>
             {`${props.eaten} eaten · ${props.burned} burned`}
@@ -73,7 +74,7 @@ const CaloriesWidget = (props: CaloriesWidgetProps, env: WidgetEnvironment) => {
       </HStack>
       <Spacer />
       <Text modifiers={[font({ size: 32, weight: 'heavy', design: 'rounded' }), monospacedDigit(), foregroundStyle(over ? '#EF4444' : '#F5F5F7')]}>
-        {`${Math.abs(remaining)}`}
+        {`${display}`}
       </Text>
       <Text modifiers={[font({ size: 12 }), foregroundStyle('#9A9AA3')]}>{over ? 'kcal over' : 'kcal left'}</Text>
       <Spacer />

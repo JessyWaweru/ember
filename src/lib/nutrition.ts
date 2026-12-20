@@ -107,10 +107,13 @@ export function weekGoalRange(p: GoalSource): { min: number; max: number } {
   return { min: Math.min(...all), max: Math.max(...all) };
 }
 
-/** Calories you can go over before the next day pays for it. */
+/** Calories you can go over before it counts as over budget or the next day pays for it. */
 export const OVER_GRACE = 200;
 /** Going over never pushes a day's goal below this (or below your base goal, if that's lower). */
 export const GOAL_FLOOR = 800;
+
+/** Whether `eaten` exceeds `budget` past the allowed grace (OVER_GRACE). */
+export const isOverBudget = (eaten: number, budget: number) => eaten > budget + OVER_GRACE;
 
 /** A day's goal from the calories carried into it: base plus the carry, held at GOAL_FLOOR (or base, if lower). */
 export const goalFor = (base: number, carry: number) => Math.max(Math.min(GOAL_FLOOR, base), base + carry);

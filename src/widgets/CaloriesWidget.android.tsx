@@ -7,7 +7,8 @@ import type { CaloriesWidgetProps } from './types';
 const CaloriesWidget = (props: CaloriesWidgetProps) => {
   'widget';
   const remaining = props.goal - props.eaten;
-  const over = remaining < 0;
+  const over = props.eaten > props.goal + 200;
+  const display = over ? Math.abs(remaining) : Math.max(0, remaining);
   const used = Math.min(1, Math.max(0, props.eaten / Math.max(1, props.goal)));
   return (
     <Column
@@ -17,7 +18,7 @@ const CaloriesWidget = (props: CaloriesWidgetProps) => {
         {over ? '🔥 Over by' : '🔥 Calories left'}
       </Text>
       <Text color={over ? '#EF4444' : '#F5F5F7'} style={{ fontSize: 34, fontWeight: '800' }}>
-        {`${Math.abs(remaining)}`}
+        {`${display}`}
       </Text>
       <Text color="#9A9AA3" style={{ fontSize: 11 }}>{`${props.eaten} eaten · ${props.burned} burned`}</Text>
       <Spacer modifiers={[height(6)]} />

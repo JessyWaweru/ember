@@ -9,6 +9,7 @@ import { Bar, Button, Card, Divider, fmt, Icon, IconTile, PageHeader, Pill, Row,
 import { C, glowShadow, gradient, Heat, Space } from '@/constants/theme';
 import { useMealsRange, useProfile, useWeights } from '@/lib/data';
 import { addDays, dateRange, fromDateKey, prettyDay } from '@/lib/dates';
+import { isOverBudget } from '@/lib/nutrition';
 import type { Meal } from '@/lib/types';
 import { useBudget } from '@/lib/use-budget';
 import { useToday } from '@/lib/use-today';
@@ -27,7 +28,9 @@ function CaloriesChart({ days, totals, baseOn, budgetOn, selected, onSelect }: {
   const goalY = (goal / max) * CHART_H;
   const showEvery = days.length > 31 ? 15 : days.length > 14 ? 7 : 1;
   const had = totals.get(selected) ?? 0;
-  const diff = budgetOn(selected) - had;
+  const selBudget = budgetOn(selected);
+  const diff = selBudget - had;
+  const selOver = isOverBudget(had, selBudget);
 
   return (
     <View style={{ gap: Space.sm }}>
@@ -39,7 +42,12 @@ function CaloriesChart({ days, totals, baseOn, budgetOn, selected, onSelect }: {
             <Txt variant="caption" color={C.textFaint} style={{ fontWeight: '600' }}> kcal</Txt>
           </Txt>
         </View>
-        {had ? <Pill label={diff < 0 ? `${fmt(-diff)} over` : `${fmt(diff)} under`} color={diff < 0 ? C.danger : C.burn} /> : null}
+        {had ? (
+          <Pill
+            label={selOver ? `${fmt(-diff)} over` : diff < 0 ? 'On budget' : `${fmt(diff)} under`}
+            color={selOver ? C.danger : C.burn}
+          />
+        ) : null}
       </Row>
       <View style={{ height: CHART_H, flexDirection: 'row', alignItems: 'flex-end', gap: days.length > 31 ? 1 : 2 }}>
         {/* goal reference line */}
@@ -52,6 +60,7 @@ function CaloriesChart({ days, totals, baseOn, budgetOn, selected, onSelect }: {
         {days.map((d, i) => {
           const v = totals.get(d) ?? 0;
           const active = d === selected;
+          const over = isOverBudget(v, budgetOn(d));
           return (
             // The hit target is the full column height, not just the bar.
             <Pressable key={d} onPress={() => onSelect(d)} style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
@@ -65,16 +74,16 @@ function CaloriesChart({ days, totals, baseOn, budgetOn, selected, onSelect }: {
               <View
                 style={[
                   { height: Math.max(v ? 4 : 0, (v / max) * CHART_H), borderRadius: days.length > 31 ? 2 : 6 },
-                  // The picked day burns at full heat; the rest sit back. A day over its budget is red either way,
-                  // so a glance tells you how the stretch went.
+                  // The picked day burns at full heat; the rest sit back. A day over its budget (past the 200 kcal grace)
+                  // is red either way, so a glance tells you how the stretch went.
                   active
                     ? [
-                        v > budgetOn(d)
+                        over
                           ? gradient(`linear-gradient(180deg, #FF8A7A 0%, ${C.danger} 100%)`)
                           : gradient(`linear-gradient(180deg, ${Heat[0]} 0%, ${Heat[1]} 55%, ${Heat[2]} 100%)`),
-                        glowShadow(v > budgetOn(d) ? C.danger : C.accent, 10, 0.55),
+                        glowShadow(over ? C.danger : C.accent, 10, 0.55),
                       ]
-                    : { backgroundColor: v > budgetOn(d) ? C.danger + '8C' : C.accent + '59' },
+                    : { backgroundColor: over ? C.danger + '8C' : C.accent + '59' },
                 ]}
               />
             </Pressable>
@@ -145,7 +154,7 @@ export default function History() {
   const logged = days.filter((d) => totals.has(d));
   const perDay = (pick: (m: Meal) => number) => (logged.length ? meals.reduce((s, m) => s + pick(m), 0) / logged.length : 0);
   const avg = Math.round(perDay((m) => m.calories));
-  const onBudget = logged.filter((d) => totals.get(d)! <= budgets.budgetOn(d)).length;
+  const onBudget = logged.filter((d) => !isOverBudget(totals.get(d)!, budgets.budgetOn(d))).length;
   const burned = days.reduce((s, d) => s + budgets.burnedOn(d), 0);
   const sel = selected ?? today;
   const listed = [...days].reverse().filter((d) => byDay.has(d));
@@ -222,6 +231,7 @@ export default function History() {
       {listed.slice(0, shown).map((d) => {
         const had = totals.get(d) ?? 0;
         const cap = budgets.budgetOn(d);
+        const over = isOverBudget(had, cap);
         const isOpen = open === d;
         return (
           <Card key={d} style={{ gap: Space.sm, padding: Space.md }}>
@@ -229,14 +239,14 @@ export default function History() {
               <Row style={{ justifyContent: 'space-between' }}>
                 <Txt style={{ fontWeight: '700' }}>{prettyDay(d)}</Txt>
                 <Row gap={Space.sm}>
-                  <Txt variant="num" color={had > cap ? C.danger : C.text} style={{ fontSize: 14 }}>{fmt(had)}</Txt>
+                  <Txt variant="num" color={over ? C.danger : C.text} style={{ fontSize: 14 }}>{fmt(had)}</Txt>
                   <Txt variant="caption" color={C.textDim} style={{ fontVariant: ['tabular-nums'] }}>{`/ ${fmt(cap)}`}</Txt>
                   <View style={{ transform: [{ rotate: isOpen ? '90deg' : '0deg' }] }}>
                     <Icon name="chevronRight" size={12} color={C.textFaint} />
                   </View>
                 </Row>
               </Row>
-              <Bar progress={cap ? had / cap : 0} color={had > cap ? C.danger : C.accent} height={5} />
+              <Bar progress={cap ? had / cap : 0} color={over ? C.danger : C.accent} height={5} />
             </Pressable>
             {isOpen ? (
               <View>
