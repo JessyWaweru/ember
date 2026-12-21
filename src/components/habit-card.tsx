@@ -69,13 +69,23 @@ export function HabitCard({ habit, logs, date }: { habit: Habit; logs: Map<strin
     tap();
     if (pause) return dialog(`${habit.name} is paused`, `${pause.reason}. Paused days never break your streak.`);
     // Auto habits are ticked by what you log; a manual skip can still be undone.
+    // Cardio can also be ticked off (and undone) manually without logging a workout.
     if (st.auto && status !== 'skipped') {
-      return st.auto === 'calorie_cap'
-        ? calorieCapDialog(habit, log, status, date, setLog)
-        : dialog(habit.name, `Ticks itself off when you log ${st.auto === 'cardio' ? 'a cardio' : 'a weights or bodyweight'} workout.`, [
-            { text: 'Not now', style: 'cancel' },
-            { text: 'Log workout', onPress: () => router.push({ pathname: '/log-workout', params: { date } }) },
-          ]);
+      if (st.auto === 'cardio') {
+        if (status === 'done' && log?.id.startsWith('auto-')) {
+          return dialog(habit.name, 'Ticked off automatically from your logged cardio workout.');
+        }
+      } else {
+        return st.auto === 'calorie_cap'
+          ? calorieCapDialog(habit, log, status, date, setLog)
+          : dialog(habit.name, `Ticks itself off when you log ${st.auto === 'food_log' ? 'a meal' : 'a weights or bodyweight workout'}.`, [
+              { text: 'Not now', style: 'cancel' },
+              {
+                text: st.auto === 'food_log' ? 'Log meal' : 'Log workout',
+                onPress: () => router.push({ pathname: st.auto === 'food_log' ? '/add-meal' : '/log-workout', params: { date } }),
+              },
+            ]);
+      }
     }
     if (status === 'skipped') {
       sound.undo();

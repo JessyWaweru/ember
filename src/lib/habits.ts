@@ -18,7 +18,7 @@ export const SECTIONS: { value: HabitSection; label: string; emoji: string }[] =
 
 export const AUTO_OPTIONS: { value: HabitAuto; label: string; detail: string; kind: Habit['kind'] }[] = [
   { value: 'calorie_cap', label: 'Stay under calories', detail: 'A slip whenever a day goes more than 200 kcal over its budget (goal, adjusted by the day before; exercise doesn’t raise it). Cleared once a later day comes in on budget.', kind: 'bad' },
-  { value: 'cardio', label: 'Any cardio workout', detail: 'Done when you log a cardio workout that day.', kind: 'good' },
+  { value: 'cardio', label: 'Any cardio workout', detail: 'Done when you log a cardio workout that day, or tick it off yourself.', kind: 'good' },
   { value: 'strength', label: 'Any strength workout', detail: 'Done when you log a weights or bodyweight workout that day.', kind: 'good' },
   { value: 'food_log', label: 'Log your food', detail: 'Done on any day you log at least one meal.', kind: 'good' },
 ];

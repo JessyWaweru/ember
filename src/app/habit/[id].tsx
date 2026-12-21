@@ -40,10 +40,17 @@ function MonthCalendar({ habit, logs }: { habit: Habit; logs: Map<string, HabitL
     if (key > today) return;
     const pause = logs.get(key)?.pause;
     if (pause) return dialog('Paused', `${pause.reason} · ${pauseSpan(pause)}`);
-    const s = dayStatus(habit, logs.get(key), key);
+    const log = logs.get(key);
+    const s = dayStatus(habit, log, key);
     const st = settingsOn(habit, key);
-    if (st.auto === 'calorie_cap') return calorieCapDialog(habit, logs.get(key), s, key, setLog);
-    if (st.auto) return dialog(habit.name, `Tracked automatically (${autoLabel(st.auto).toLowerCase()}).`);
+    if (st.auto === 'calorie_cap') return calorieCapDialog(habit, log, s, key, setLog);
+    if (st.auto === 'cardio') {
+      if (s === 'done' && log?.id.startsWith('auto-')) {
+        return dialog(habit.name, 'Ticked off automatically from your logged cardio workout.');
+      }
+    } else if (st.auto) {
+      return dialog(habit.name, `Tracked automatically (${autoLabel(st.auto).toLowerCase()}).`);
+    }
     const base = { habit_id: habit.id, log_date: key };
     if (st.kind === 'bad') {
       if (s === 'failed') sound.undo();
@@ -90,11 +97,13 @@ function MonthCalendar({ habit, logs }: { habit: Habit; logs: Map<string, HabitL
         })}
       </View>
       <Txt variant="caption" color={C.textFaint}>
-        {habit.auto
-          ? 'Filled in automatically. ✗ = slip, – = skipped, ⏸ = paused.'
-          : habit.kind === 'bad'
-            ? 'Tap a day to log or remove a slip. ✗ = slip, – = skipped, ⏸ = paused.'
-            : 'Tap a past day to mark it done or undo it. – = skipped, ⏸ = paused.'}
+        {habit.auto === 'cardio'
+          ? 'Fills in when you log cardio, or tap a day to mark it done or undo it. – = skipped, ⏸ = paused.'
+          : habit.auto
+            ? 'Filled in automatically. ✗ = slip, – = skipped, ⏸ = paused.'
+            : habit.kind === 'bad'
+              ? 'Tap a day to log or remove a slip. ✗ = slip, – = skipped, ⏸ = paused.'
+              : 'Tap a past day to mark it done or undo it. – = skipped, ⏸ = paused.'}
       </Txt>
     </Card>
   );
