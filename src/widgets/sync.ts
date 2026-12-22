@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 import { useDailyCalories, useExercises, useMeals, useProfile, useWorkouts } from '@/lib/data';
 import { addDays, dayEndsAt, fromDateKey, todayKey } from '@/lib/dates';
-import { dayStatus, habitStats, isScheduled, logsByDate, settingsOn } from '@/lib/habits';
+import { calorieRestDays, dayStatus, habitStats, isScheduled, logsByDate, settingsOn } from '@/lib/habits';
 import { baseGoalOn, goalFor, rolledCarry } from '@/lib/nutrition';
 import { countSessions } from '@/lib/sessions';
 import { overallRank, rankExercise } from '@/lib/tiers';
@@ -64,8 +64,9 @@ export function useWidgetSync() {
     const eaten = new Map(dailyEaten).set(today, sum('calories'));
     const tomorrow = addDays(today, 1);
     const baseOn = (d: string) => baseGoalOn(profile, d);
+    const rest = calorieRestDays(habitData.habits, habitData.pauses);
     // Each day starts from its weekday's goal, then carries over from the day before.
-    const goalOn = (d: string) => goalFor(baseOn(d), rolledCarry(baseOn, eaten, d));
+    const goalOn = (d: string) => goalFor(baseOn(d), rolledCarry(baseOn, eaten, d, rest));
     const base: CaloriesWidgetProps = {
       eaten: 0, burned: 0, goal: baseOn(today), protein: 0, carbs: 0, fat: 0,
       proteinGoal: profile.protein_goal, carbsGoal: profile.carbs_goal, fatGoal: profile.fat_goal,
@@ -79,7 +80,7 @@ export function useWidgetSync() {
       },
       { ...base, goal: goalOn(tomorrow) }
     );
-  }, [profile, meals, dailyEaten, burnedToday, today]);
+  }, [profile, meals, dailyEaten, burnedToday, today, habitData.habits, habitData.pauses]);
 
   useEffect(() => {
     if (!profile || !workouts || !exercises) return;

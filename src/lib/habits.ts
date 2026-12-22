@@ -17,7 +17,7 @@ export const SECTIONS: { value: HabitSection; label: string; emoji: string }[] =
 ];
 
 export const AUTO_OPTIONS: { value: HabitAuto; label: string; detail: string; kind: Habit['kind'] }[] = [
-  { value: 'calorie_cap', label: 'Stay under calories', detail: 'A slip whenever a day goes more than 200 kcal over its budget (goal, adjusted by the day before; exercise doesn’t raise it). Cleared once a later day comes in on budget.', kind: 'bad' },
+  { value: 'calorie_cap', label: 'Stay under calories', detail: 'A slip whenever a day goes more than 200 kcal over its budget (goal, adjusted by the day before; exercise doesn’t raise it). Cleared once a later day comes in on budget. Paused days don’t carry over.', kind: 'bad' },
   { value: 'cardio', label: 'Any cardio workout', detail: 'Done when you log a cardio workout that day, or tick it off yourself.', kind: 'good' },
   { value: 'strength', label: 'Any strength workout', detail: 'Done when you log a weights or bodyweight workout that day.', kind: 'good' },
   { value: 'food_log', label: 'Log your food', detail: 'Done on any day you log at least one meal.', kind: 'good' },
@@ -68,10 +68,11 @@ export function effectiveLogs(habits: Habit[], logs: HabitLog[], pauses: HabitPa
     out.set(`${h.id}|${key}`, { id: `auto-${h.id}-${key}`, habit_id: h.id, log_date: key, ...log });
 
   if (auto) {
+    const rest = calorieRestDays(habits, pauses);
     for (const h of habits) {
       if (!everAuto(h)) continue;
       // Calories carried day to day (see nextCarry), walked forward a day at a time.
-      let carry = rolledCarry(auto.baseGoalOn, auto.eaten, createdKey(h));
+      let carry = rolledCarry(auto.baseGoalOn, auto.eaten, createdKey(h), rest);
       // Over-budget days not made up for yet. They clear once a later finished day is on budget with nothing left
       // owed; a day with nothing logged ends the run and they stay slips.
       let slips: string[] = [];
@@ -86,8 +87,10 @@ export function effectiveLogs(habits: Habit[], logs: HabitLog[], pauses: HabitPa
         const eaten = auto.eaten.get(key);
         const base = auto.baseGoalOn(key);
         const dayGoal = goalFor(base, carry);
-        carry = eaten === undefined ? 0 : nextCarry(base, carry, eaten);
+        const paused = rest(key);
+        carry = eaten === undefined || paused ? 0 : nextCarry(base, carry, eaten);
         if (s.auto === 'calorie_cap') {
+          if (paused) continue;
           if (eaten === undefined) settle(false);
           else if (isOverBudget(eaten, dayGoal)) slips.push(key);
           else if (key < today && carry >= 0) settle(true);
@@ -148,6 +151,13 @@ export function settingsOn(habit: Habit, key: string): HabitSettings {
 }
 
 export const everAuto = (h: Habit) => !!h.auto || !!h.history?.some((s) => s.auto);
+
+/** Days the calorie habit is paused: what you eat then doesn't carry into the next day. */
+export const calorieRestDays = (habits: Habit[], pauses: HabitPause[]) => {
+  const capped = habits.filter(everAuto);
+  return (key: string) =>
+    pauses.some((p) => capped.some((h) => settingsOn(h, key).auto === 'calorie_cap' && pauseCovers(p, h.id, key)));
+};
 
 export const isScheduled = (habit: Habit, key: string) => settingsOn(habit, key).days.includes(weekday(key));
 

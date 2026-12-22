@@ -133,12 +133,18 @@ export function nextCarry(base: number, carry: number, eaten: number): number {
 
 /**
  * Calories carried into `date` (see nextCarry). A day with nothing logged breaks the chain and clears it.
+ * A paused calorie day (`resetOn`) also clears it.
  * `baseOn` gives each day's own base goal, so a 1800 Monday followed by a 2000 Tuesday carries correctly.
  */
-export function rolledCarry(baseOn: (date: string) => number, eaten: Map<string, number>, date: string): number {
+export function rolledCarry(
+  baseOn: (date: string) => number,
+  eaten: Map<string, number>,
+  date: string,
+  resetOn?: (date: string) => boolean
+): number {
   let start = date;
-  while (eaten.has(addDays(start, -1))) start = addDays(start, -1);
+  while (eaten.has(addDays(start, -1)) && !resetOn?.(addDays(start, -1))) start = addDays(start, -1);
   let carry = 0;
-  for (let k = start; k < date; k = addDays(k, 1)) carry = nextCarry(baseOn(k), carry, eaten.get(k)!);
+  for (let k = start; k < date; k = addDays(k, 1)) carry = resetOn?.(k) ? 0 : nextCarry(baseOn(k), carry, eaten.get(k)!);
   return carry;
 }

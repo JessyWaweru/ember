@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 
-import { useDailyCalories, useProfile, useWorkouts } from './data';
+import { useDailyCalories, useHabitPauses, useHabits, useProfile, useWorkouts } from './data';
 import { addDays, todayKey } from './dates';
+import { calorieRestDays } from './habits';
 import { baseGoalOn, goalFor, rolledCarry } from './nutrition';
 
 /**
@@ -17,13 +18,16 @@ export function useBudget() {
   // Same query the habits use, so it's shared from cache.
   const eaten = useDailyCalories(addDays(todayKey(), -400)).data;
   const workouts = useWorkouts().data;
+  const habits = useHabits().data;
+  const pauses = useHabitPauses().data;
 
   return useMemo(() => {
     const burnedBy = new Map<string, number>();
     for (const w of workouts ?? []) burnedBy.set(w.log_date, (burnedBy.get(w.log_date) ?? 0) + w.calories_burned);
     const baseOn = (d: string) =>
       baseGoalOn({ calorie_goal: calorieGoal, day_calorie_goals: dayGoals, goal_history: goalHistory }, d);
-    const carriedOn = (d: string) => (eaten ? rolledCarry(baseOn, eaten, d) : 0);
+    const rest = calorieRestDays(habits ?? [], pauses ?? []);
+    const carriedOn = (d: string) => (eaten ? rolledCarry(baseOn, eaten, d, rest) : 0);
     const goalOn = (d: string) => goalFor(baseOn(d), carriedOn(d));
     const burnedOn = (d: string) => burnedBy.get(d) ?? 0;
     return {
@@ -37,5 +41,5 @@ export function useBudget() {
       /** what the day allows: just its goal. Exercise doesn't buy extra food. */
       budgetOn: goalOn,
     };
-  }, [calorieGoal, dayGoals, goalHistory, eaten, workouts]);
+  }, [calorieGoal, dayGoals, goalHistory, eaten, workouts, habits, pauses]);
 }
