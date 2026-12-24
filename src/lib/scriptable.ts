@@ -21,8 +21,8 @@ export function buildScriptableScript(token: string, origin = EMBER_WEB_URL): st
 //   "calories"        -> Calories left/over & what you've eaten today
 //   "train"           -> Training rank & today's workouts
 //   "habits"          -> Today's habits % ring & checklist
-//   "habits30"        -> 30-day completion circles (GRIT style)
-//   "habits30:Cardio" -> 30-day circles for one specific habit
+//   "habits30"        -> Full-month calendar with filling rings (solid purple at 100%)
+//   "habits30:Cardio" -> Full-month calendar for one specific habit
 //   (blank) or "all"  -> All-in-one dashboard
 
 const FEED_URL = ${JSON.stringify(feedUrl)};
@@ -161,78 +161,122 @@ function drawRing(progress, fillHex, size, stroke, label) {
   return ctx.getImage();
 }
 
-/** Draws a GRIT-style grid of 30 circles for overall daily credit (0..1 | null) or one habit's statuses. */
-function drawCirclesGrid(cells, opts) {
-  const { cols, rows, diameter, gap, color, isOverall } = opts;
+/**
+ * Draws a full-month Apple Health-style calendar: weekday headers (S M T W T F S) and a circle per day
+ * with the day number inside. Partial days fill clockwise like the Move ring; 100% fills the whole circle solid.
+ */
+function drawMonthCalendar(opts) {
+  const { firstWeekday, daysInMonth, todayDay, cells, color, isOverall, diam, gapX, gapY, stroke, fontSize, headerSize } = opts;
+  const rows = Math.ceil((firstWeekday + daysInMonth) / 7);
   const pad = 2;
-  const width = cols * diameter + (cols - 1) * gap + pad * 2;
-  const height = rows * diameter + (rows - 1) * gap + pad * 2;
+  const headerH = headerSize + 6;
+  const width = 7 * diam + 6 * gapX + pad * 2;
+  const height = headerH + rows * diam + (rows - 1) * gapY + pad * 2;
+
   const ctx = new DrawContext();
   ctx.size = new Size(width, height);
   ctx.opaque = false;
   ctx.respectScreenScale = true;
-  const r = diameter / 2;
 
-  for (let i = 0; i < cells.length; i++) {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
-    const x = pad + col * (diameter + gap);
-    const y = pad + row * (diameter + gap);
-    const cx = x + r;
-    const cy = y + r;
-    const val = cells[i];
-    const isToday = i === cells.length - 1;
+  const letters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  ctx.setFont(Font.semiboldSystemFont(headerSize));
+  ctx.setTextColor(new Color(C.faint));
+  ctx.setTextAlignedCenter();
+  for (let c = 0; c < 7; c++) {
+    const x = pad + c * (diam + gapX);
+    ctx.drawTextInRect(letters[c], new Rect(x, pad, diam, headerSize + 3));
+  }
 
-    if (isOverall) {
-      if (val === null || val === undefined) {
-        const dot = Math.max(2.5, diameter * 0.24);
-        ctx.setFillColor(new Color(C.faint, 0.55));
-        ctx.fillEllipse(new Rect(cx - dot / 2, cy - dot / 2, dot, dot));
-      } else if (val >= 0.999) {
-        ctx.setFillColor(new Color(color));
-        ctx.fillEllipse(new Rect(x, y, diameter, diameter));
-      } else if (val > 0) {
-        ctx.setFillColor(new Color(color, 0.22));
-        ctx.fillEllipse(new Rect(x, y, diameter, diameter));
-        const inner = Math.max(3, diameter * (0.35 + 0.5 * val));
-        ctx.setFillColor(new Color(color, 0.85));
-        ctx.fillEllipse(new Rect(cx - inner / 2, cy - inner / 2, inner, inner));
+  const r = (diam - stroke) / 2;
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const idx = firstWeekday + (d - 1);
+    const col = idx % 7;
+    const row = Math.floor(idx / 7);
+    const x = pad + col * (diam + gapX);
+    const y = pad + headerH + row * (diam + gapY);
+    const cx = x + diam / 2;
+    const cy = y + diam / 2;
+    const isFuture = d > todayDay;
+    const isToday = d === todayDay;
+    const raw = cells[d - 1];
+
+    let pct = null;
+    let failed = false;
+    if (!isFuture) {
+      if (isOverall) {
+        if (typeof raw === 'number') pct = Math.max(0, Math.min(1, raw));
       } else {
-        ctx.setStrokeColor(new Color(C.track));
-        ctx.setLineWidth(1.4);
-        ctx.strokeEllipse(new Rect(x + 0.7, y + 0.7, diameter - 1.4, diameter - 1.4));
+        if (raw === 'done') pct = 1;
+        else if (raw === 'partial') pct = 0.5;
+        else if (raw === 'open') pct = 0;
+        else if (raw === 'failed') failed = true;
       }
-    } else {
-      if (val === 'done') {
+    }
+
+    let textColor = C.faint;
+    let textAlpha = isFuture ? 0.42 : 0.75;
+
+    if (!isFuture && pct !== null && pct >= 0.999) {
+      // 100% done: entire circle turns solid purple (or habit color)!
+      ctx.setFillColor(new Color(color));
+      ctx.fillEllipse(new Rect(x, y, diam, diam));
+      textColor = '#0B0B0D';
+      textAlpha = 1;
+    } else if (!isFuture && failed) {
+      ctx.setStrokeColor(new Color(C.danger, 0.9));
+      ctx.setLineWidth(stroke);
+      ctx.strokeEllipse(new Rect(cx - r, cy - r, r * 2, r * 2));
+      textColor = C.text;
+      textAlpha = 0.9;
+    } else if (!isFuture && pct !== null) {
+      // Track ring
+      ctx.setStrokeColor(new Color(C.track));
+      ctx.setLineWidth(stroke);
+      ctx.strokeEllipse(new Rect(cx - r, cy - r, r * 2, r * 2));
+
+      // Move-ring style clockwise fill arc
+      if (pct > 0) {
+        const steps = Math.max(10, Math.round(48 * pct));
+        const start = -Math.PI / 2;
+        const sweep = Math.PI * 2 * pct;
+        const path = new Path();
+        for (let i = 0; i <= steps; i++) {
+          const a = start + (sweep * i) / steps;
+          const px = cx + r * Math.cos(a);
+          const py = cy + r * Math.sin(a);
+          if (i === 0) path.move(new Point(px, py));
+          else path.addLine(new Point(px, py));
+        }
+        ctx.addPath(path);
+        ctx.setStrokeColor(new Color(color));
+        ctx.setLineWidth(stroke);
+        ctx.strokePath();
+
+        // Rounded arc caps
+        const cap = stroke / 2;
         ctx.setFillColor(new Color(color));
-        ctx.fillEllipse(new Rect(x, y, diameter, diameter));
-      } else if (val === 'partial') {
-        ctx.setFillColor(new Color(color, 0.25));
-        ctx.fillEllipse(new Rect(x, y, diameter, diameter));
-        const inner = diameter * 0.55;
-        ctx.setFillColor(new Color(color));
-        ctx.fillEllipse(new Rect(cx - inner / 2, cy - inner / 2, inner, inner));
-      } else if (val === 'failed') {
-        ctx.setStrokeColor(new Color(C.danger, 0.9));
-        ctx.setLineWidth(1.6);
-        ctx.strokeEllipse(new Rect(x + 0.8, y + 0.8, diameter - 1.6, diameter - 1.6));
-      } else if (val === 'skipped' || val === 'off') {
-        const dot = Math.max(2.5, diameter * 0.24);
-        ctx.setFillColor(new Color(C.faint, 0.55));
-        ctx.fillEllipse(new Rect(cx - dot / 2, cy - dot / 2, dot, dot));
-      } else {
-        ctx.setStrokeColor(new Color(C.track));
-        ctx.setLineWidth(1.4);
-        ctx.strokeEllipse(new Rect(x + 0.7, y + 0.7, diameter - 1.4, diameter - 1.4));
+        for (const a of [start, start + sweep]) {
+          ctx.fillEllipse(new Rect(cx + r * Math.cos(a) - cap, cy + r * Math.sin(a) - cap, stroke, stroke));
+        }
       }
+      textColor = pct > 0 ? C.text : C.dim;
+      textAlpha = 1;
     }
 
     if (isToday) {
       ctx.setStrokeColor(new Color(C.text, 0.75));
-      ctx.setLineWidth(1.3);
-      ctx.strokeEllipse(new Rect(x - 1, y - 1, diameter + 2, diameter + 2));
+      ctx.setLineWidth(1.2);
+      ctx.strokeEllipse(new Rect(x - 1.2, y - 1.2, diam + 2.4, diam + 2.4));
     }
+
+    ctx.setFont(Font.boldRoundedSystemFont(fontSize));
+    ctx.setTextColor(new Color(textColor, textAlpha));
+    ctx.setTextAlignedCenter();
+    const lh = fontSize * 1.22;
+    ctx.drawTextInRect(String(d), new Rect(x, cy - lh / 2, diam, lh));
   }
+
   return { img: ctx.getImage(), size: new Size(width, height) };
 }
 
@@ -592,126 +636,150 @@ function renderHabits(w, hab, family) {
   w.addSpacer();
 }
 
-// 4. HABITS 30-DAY CIRCLES (GRIT STYLE)
+// 4. HABITS FULL-MONTH CALENDAR WITH MOVE-STYLE FILLING CIRCLES (SOLID PURPLE AT 100%)
 function renderHabits30(w, h30, family, filterName) {
   w.backgroundGradient = makeBg('#15111D');
   w.url = APP_URL + '/habits-stats';
 
-  if (!h30) {
-    addText(w, '✨ 30-Day Habits', { font: Font.boldSystemFont(13), color: C.habit });
+  if (!h30 || !h30.monthDays) {
+    addText(w, '✨ Monthly Habits', { font: Font.boldSystemFont(13), color: C.habit });
     w.addSpacer(6);
-    addText(w, 'Open Ember once to sync 30-day history.', { font: Font.mediumSystemFont(12), color: C.dim });
+    addText(w, 'Open Ember once to sync your monthly calendar.', { font: Font.mediumSystemFont(12), color: C.dim });
     return;
   }
 
-  // Optional single-habit focus: e.g. parameter "habits30:Cardio"
+  let match = null;
   if (filterName) {
     const q = filterName.toLowerCase();
-    const match = (h30.habits || []).find((h) => h.name.toLowerCase().includes(q));
-    if (match) {
-      const head = w.addStack();
-      head.centerAlignContent();
-      addText(head, \`\${match.emoji} \${match.name}\`, { font: Font.semiboldSystemFont(12), color: C.text, lines: 1 });
-      head.addSpacer();
-      addText(head, \`\${match.rate30}%\`, { font: Font.boldSystemFont(12), color: match.color });
-      w.addSpacer(8);
-      const grid = drawCirclesGrid(match.days, {
-        cols: family === 'small' ? 6 : 10,
-        rows: family === 'small' ? 5 : 3,
-        diameter: family === 'small' ? 14 : 20,
-        gap: family === 'small' ? 7 : 9,
-        color: match.color,
-        isOverall: false,
-      });
-      const gWrap = w.addStack();
-      gWrap.addSpacer();
-      const gImg = gWrap.addImage(grid.img);
-      gImg.imageSize = grid.size;
-      gWrap.addSpacer();
-      w.addSpacer();
-      addText(w, \`Last 30 days\${match.streak > 0 ? \` · 🔥 \${match.streak} streak\` : ''}\`, { font: Font.mediumSystemFont(10.5), color: C.dim });
-      return;
-    }
+    match = (h30.habits || []).find((h) => h.name.toLowerCase().includes(q)) || null;
   }
+
+  const title = match ? \`\${match.emoji} \${match.name}\` : \`✨ \${h30.monthLabel || 'This Month'}\`;
+  const color = match ? match.color : C.habit;
+  const rate = match ? match.rate30 : (typeof h30.monthRate === 'number' ? h30.monthRate : h30.rate30);
+  const cells = match && match.monthDays ? match.monthDays : h30.monthDays;
+  const isOverall = !match;
+  const rows = Math.ceil((h30.firstWeekday + h30.daysInMonth) / 7);
 
   if (family === 'small') {
     const head = w.addStack();
     head.centerAlignContent();
-    addText(head, '✨ 30 Days', { font: Font.semiboldSystemFont(11), color: C.dim });
+    addText(head, title, { font: Font.semiboldSystemFont(11), color: C.text, lines: 1 });
     head.addSpacer();
-    addText(head, \`\${h30.rate30}%\`, { font: Font.boldSystemFont(12), color: C.habit });
-    w.addSpacer(7);
-    const grid = drawCirclesGrid(h30.days, { cols: 6, rows: 5, diameter: 14, gap: 6, color: C.habit, isOverall: true });
-    const gWrap = w.addStack();
-    gWrap.addSpacer();
-    const gImg = gWrap.addImage(grid.img);
-    gImg.imageSize = grid.size;
-    gWrap.addSpacer();
+    addText(head, \`\${rate}%\`, { font: Font.boldSystemFont(11), color });
+    w.addSpacer(4);
+
+    const diam = rows >= 6 ? 15.5 : 17.5;
+    const gapY = rows >= 6 ? 2 : 3;
+    const cal = drawMonthCalendar({
+      firstWeekday: h30.firstWeekday,
+      daysInMonth: h30.daysInMonth,
+      todayDay: h30.todayDay,
+      cells,
+      color,
+      isOverall,
+      diam,
+      gapX: 2.5,
+      gapY,
+      stroke: 2.1,
+      fontSize: 7.5,
+      headerSize: 7.5,
+    });
+    const wrap = w.addStack();
+    wrap.addSpacer();
+    const img = wrap.addImage(cal.img);
+    img.imageSize = cal.size;
+    wrap.addSpacer();
     w.addSpacer();
-    addText(w, \`\${h30.perfect30} perfect day\${h30.perfect30 === 1 ? '' : 's'}\`, { font: Font.mediumSystemFont(10.5), color: C.dim });
     return;
   }
 
   if (family === 'medium') {
-    const head = w.addStack();
-    head.centerAlignContent();
-    addText(head, '✨ 30-Day Habits', { font: Font.semiboldSystemFont(11.5), color: C.dim });
-    head.addSpacer();
-    addText(head, \`\${h30.rate30}% · \${h30.perfect30} perfect\`, { font: Font.boldSystemFont(11), color: C.habit });
-    w.addSpacer(8);
-
     const cols = w.addStack();
     cols.centerAlignContent();
 
-    // Left: 6x5 overall 30-day circles
-    const grid = drawCirclesGrid(h30.days, { cols: 6, rows: 5, diameter: 13, gap: 5, color: C.habit, isOverall: true });
-    const gImg = cols.addImage(grid.img);
-    gImg.imageSize = grid.size;
+    // Left: Full-month calendar with filling rings
+    const diam = rows >= 6 ? 18 : 20.5;
+    const gapY = rows >= 6 ? 2.5 : 3.5;
+    const cal = drawMonthCalendar({
+      firstWeekday: h30.firstWeekday,
+      daysInMonth: h30.daysInMonth,
+      todayDay: h30.todayDay,
+      cells,
+      color,
+      isOverall,
+      diam,
+      gapX: 3.5,
+      gapY,
+      stroke: 2.4,
+      fontSize: 8.5,
+      headerSize: 8,
+    });
+    const calImg = cols.addImage(cal.img);
+    calImg.imageSize = cal.size;
 
     cols.addSpacer(14);
 
-    // Right: top 4 habits with 15-day mini circles in their own color
+    // Right: Month summary + top habits
     const right = cols.addStack();
     right.layoutVertically();
-    for (const h of (h30.habits || []).slice(0, 4)) {
-      const r = right.addStack();
-      r.centerAlignContent();
-      addText(r, \`\${h.emoji} \${h.name}\`, { font: Font.mediumSystemFont(10.5), color: C.text, lines: 1 });
-      r.addSpacer();
-      addText(r, \`\${h.rate30}%\`, { font: Font.boldSystemFont(10), color: h.color });
-      right.addSpacer(2);
-      const mini = drawCirclesGrid(h.days.slice(-15), { cols: 15, rows: 1, diameter: 7, gap: 3, color: h.color, isOverall: false });
-      const mImg = right.addImage(mini.img);
-      mImg.imageSize = mini.size;
-      right.addSpacer(5);
+    addText(right, title, { font: Font.semiboldSystemFont(11.5), color: C.dim, lines: 1 });
+    right.addSpacer(2);
+    addText(right, \`\${rate}%\`, { font: Font.boldRoundedSystemFont(28), color, lines: 1 });
+    addText(
+      right,
+      match
+        ? (match.streak > 0 ? \`🔥 \${match.streak}d streak\` : 'This month')
+        : \`\${h30.monthPerfect ?? h30.perfect30} perfect day\${(h30.monthPerfect ?? h30.perfect30) === 1 ? '' : 's'}\`,
+      { font: Font.mediumSystemFont(10.5), color: C.dim, lines: 1 }
+    );
+    if (!match && (h30.habits || []).length > 0) {
+      right.addSpacer(8);
+      for (const h of h30.habits.slice(0, 3)) {
+        const r = right.addStack();
+        r.centerAlignContent();
+        addText(r, \`\${h.emoji} \${h.name}\`, { font: Font.mediumSystemFont(10.5), color: C.text, lines: 1 });
+        r.addSpacer();
+        addText(r, \`\${h.rate30}%\`, { font: Font.boldSystemFont(10), color: h.color });
+        right.addSpacer(2);
+      }
     }
     return;
   }
 
-  // Large: GRIT-style per-habit 30-day circles (2 rows x 15 circles per habit)
+  // Large: Spacious Apple Health-style full-month calendar
   const head = w.addStack();
   head.centerAlignContent();
-  addText(head, '✨ 30-Day Habits', { font: Font.semiboldSystemFont(12.5), color: C.dim });
+  addText(head, title, { font: Font.boldSystemFont(15), color: C.text, lines: 1 });
   head.addSpacer();
-  addText(head, \`\${h30.rate30}% · \${h30.perfect30} perfect\`, { font: Font.boldSystemFont(12), color: C.habit });
+  addText(
+    head,
+    match ? \`\${rate}%\` : \`\${rate}% · \${h30.monthPerfect ?? h30.perfect30} perfect\`,
+    { font: Font.boldSystemFont(12.5), color }
+  );
   w.addSpacer(10);
 
-  for (const h of (h30.habits || []).slice(0, 6)) {
-    const r = w.addStack();
-    r.centerAlignContent();
-    addText(r, \`\${h.emoji} \${h.name}\`, { font: Font.semiboldSystemFont(12), color: C.text, lines: 1 });
-    r.addSpacer();
-    if (h.streak > 0) {
-      addText(r, \`\${h.streak}🔥\`, { font: Font.boldSystemFont(10.5), color: C.accent });
-      r.addSpacer(6);
-    }
-    addText(r, \`\${h.rate30}%\`, { font: Font.boldSystemFont(11), color: h.color });
-    w.addSpacer(3);
-    const grid = drawCirclesGrid(h.days, { cols: 15, rows: 2, diameter: 11, gap: 6, color: h.color, isOverall: false });
-    const gImg = w.addImage(grid.img);
-    gImg.imageSize = grid.size;
-    w.addSpacer(7);
-  }
+  const diam = rows >= 6 ? 34 : 38;
+  const gapY = rows >= 6 ? 6 : 8;
+  const cal = drawMonthCalendar({
+    firstWeekday: h30.firstWeekday,
+    daysInMonth: h30.daysInMonth,
+    todayDay: h30.todayDay,
+    cells,
+    color,
+    isOverall,
+    diam,
+    gapX: 6,
+    gapY,
+    stroke: 3.4,
+    fontSize: 13,
+    headerSize: 10.5,
+  });
+  const wrap = w.addStack();
+  wrap.addSpacer();
+  const img = wrap.addImage(cal.img);
+  img.imageSize = cal.size;
+  wrap.addSpacer();
   w.addSpacer();
 }
 

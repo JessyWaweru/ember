@@ -12,8 +12,8 @@ const MODES = [
   { param: 'calories', desc: 'Calories left/over, macros & what you’ve eaten today' },
   { param: 'train', desc: 'Training rank & workouts logged today' },
   { param: 'habits', desc: 'Habits % completed today (ring + checklist)' },
-  { param: 'habits30', desc: '30-day completion circles (GRIT style)' },
-  { param: 'habits30:Name', desc: '30-day circles for one specific habit (e.g. habits30:Cardio)' },
+  { param: 'habits30', desc: 'Full-month calendar with filling rings (solid purple at 100%)' },
+  { param: 'habits30:Name', desc: 'Full-month calendar for one habit (e.g. habits30:Cardio)' },
   { param: '(leave blank)', desc: 'All-in-one dashboard' },
 ];
 

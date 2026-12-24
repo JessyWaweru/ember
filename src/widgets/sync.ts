@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 import { useAuth } from '@/lib/auth';
 import { useDailyCalories, useExercises, useMeals, useProfile, useWorkouts } from '@/lib/data';
-import { addDays, dateRange, dayEndsAt, fromDateKey, todayKey } from '@/lib/dates';
+import { addDays, dateRange, dayEndsAt, fromDateKey, toDateKey, todayKey } from '@/lib/dates';
 import {
   calorieRestDays,
   dayCredit,
@@ -176,31 +176,58 @@ export function useWidgetSync() {
 
     const build30 = (endDay: string): Habits30WidgetProps => {
       const range = dateRange(addDays(endDay, -29), endDay);
-      let creditSum = 0;
-      let totalCounted = 0;
-      let perfect30 = 0;
-      const days: (number | null)[] = range.map((k) => {
+      const endDate = fromDateKey(endDay);
+      const year = endDate.getFullYear();
+      const month = endDate.getMonth();
+      const firstOfMonth = new Date(year, month, 1);
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const firstWeekday = firstOfMonth.getDay();
+      const todayDay = endDate.getDate();
+      const monthLabel = firstOfMonth.toLocaleDateString('en-US', { month: 'long' });
+      const monthKeys = Array.from({ length: daysInMonth }, (_, i) => toDateKey(new Date(year, month, i + 1)));
+
+      const evalOverall = (k: string): { credit: number; total: number; perfect: boolean } | null => {
+        if (k > endDay) return null;
         if (k > today) {
           const scheduled = habits.filter((h) => isScheduled(h, k));
           if (scheduled.length === 0) return null;
           const badDone = scheduled.filter((h) => settingsOn(h, k).kind === 'bad').length;
-          totalCounted += scheduled.length;
-          creditSum += badDone;
-          if (badDone === scheduled.length) perfect30++;
-          return badDone / scheduled.length;
+          return { credit: badDone, total: scheduled.length, perfect: badDone === scheduled.length };
         }
         const p = dayProgress(habits, maps, k);
         if (p.total === 0) return null;
-        totalCounted += p.total;
-        creditSum += p.credit;
-        if (p.done === p.total) perfect30++;
-        return p.credit / p.total;
+        return { credit: p.credit, total: p.total, perfect: p.done === p.total };
+      };
+
+      let creditSum = 0;
+      let totalCounted = 0;
+      let perfect30 = 0;
+      const days: (number | null)[] = range.map((k) => {
+        const res = evalOverall(k);
+        if (!res) return null;
+        totalCounted += res.total;
+        creditSum += res.credit;
+        if (res.perfect) perfect30++;
+        return res.credit / res.total;
+      });
+
+      let mCredit = 0;
+      let mTotal = 0;
+      let monthPerfect = 0;
+      const monthDays: (number | null)[] = monthKeys.map((k) => {
+        const res = evalOverall(k);
+        if (!res) return null;
+        mTotal += res.total;
+        mCredit += res.credit;
+        if (res.perfect) monthPerfect++;
+        return res.credit / res.total;
       });
 
       const habitRows = habits.map((h) => {
         const logs = maps.get(h.id)!;
         const stats = habitStats(h, logs);
-        const cells: Habit30DayCell[] = range.map((k) => {
+        const evalCell = (k: string): Habit30DayCell => {
+          if (k > endDay) return 'off';
           if (k > today) {
             if (!isScheduled(h, k)) return 'off';
             return settingsOn(h, k).kind === 'bad' ? 'done' : 'open';
@@ -209,14 +236,15 @@ export function useWidgetSync() {
           const s = dayStatus(h, log, k);
           if (s === 'open' && dayCredit(h, log, s, k) > 0) return 'partial';
           return s;
-        });
+        };
         return {
           emoji: h.emoji,
           name: h.name,
           color: h.color,
           rate30: Math.round(stats.rate30 * 100),
           streak: stats.current,
-          days: cells,
+          days: range.map(evalCell),
+          monthDays: monthKeys.map(evalCell),
         };
       });
 
@@ -224,6 +252,13 @@ export function useWidgetSync() {
         rate30: totalCounted ? Math.round((creditSum / totalCounted) * 100) : 0,
         perfect30,
         days,
+        monthLabel,
+        firstWeekday,
+        daysInMonth,
+        todayDay,
+        monthRate: mTotal ? Math.round((mCredit / mTotal) * 100) : 0,
+        monthPerfect,
+        monthDays,
         habits: habitRows,
       };
     };

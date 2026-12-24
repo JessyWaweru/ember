@@ -58,6 +58,8 @@ export type Habit30Row = {
   streak: number;
   /** 30 entries oldest → newest */
   days: Habit30DayCell[];
+  /** Current calendar month (day 1 .. daysInMonth) */
+  monthDays?: Habit30DayCell[];
 };
 
 export type Habits30WidgetProps = {
@@ -66,6 +68,15 @@ export type Habits30WidgetProps = {
   perfect30: number;
   /** 30 entries oldest → newest: null = nothing scheduled/all paused, 0..1 = completion credit. */
   days: (number | null)[];
+  /** Full current calendar month for the calendar-ring widget. */
+  monthLabel?: string;
+  firstWeekday?: number;
+  daysInMonth?: number;
+  todayDay?: number;
+  monthRate?: number;
+  monthPerfect?: number;
+  /** Current calendar month (day 1 .. daysInMonth): null = future/off/paused, 0..1 = completion credit. */
+  monthDays?: (number | null)[];
   habits: Habit30Row[];
 };
 
