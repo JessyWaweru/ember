@@ -105,6 +105,7 @@ function RootStack() {
           <Stack.Screen name="goals" options={sheet} />
           <Stack.Screen name="habit-pause" options={sheet} />
           <Stack.Screen name="me" options={detailHeader} />
+          <Stack.Screen name="widgets" options={detailHeader} />
           <Stack.Screen name="habit/[id]" options={detailHeader} />
           <Stack.Screen name="habits-stats" options={detailHeader} />
           <Stack.Screen name="habits-manage" options={detailHeader} />

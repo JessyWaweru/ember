@@ -1,11 +1,13 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Platform } from 'react-native';
 
+import { useAuth } from '@/lib/auth';
 import { useDailyCalories, useExercises, useMeals, useProfile, useWorkouts } from '@/lib/data';
 import { addDays, dayEndsAt, fromDateKey, todayKey } from '@/lib/dates';
 import { calorieRestDays, dayStatus, habitStats, isScheduled, logsByDate, settingsOn } from '@/lib/habits';
 import { baseGoalOn, goalFor, rolledCarry } from '@/lib/nutrition';
 import { countSessions } from '@/lib/sessions';
+import { supabase } from '@/lib/supabase';
 import { overallRank, rankExercise } from '@/lib/tiers';
 import { useHabitData } from '@/lib/use-habit-data';
 import { useBodyweight } from '@/lib/use-ranks';
@@ -13,7 +15,7 @@ import { useBodyweight } from '@/lib/use-ranks';
 import CaloriesWidget from './CaloriesWidget';
 import ExerciseWidget from './ExerciseWidget';
 import HabitsWidget from './HabitsWidget';
-import type { CaloriesWidgetProps, ExerciseWidgetProps, HabitsWidgetProps } from './types';
+import type { CaloriesWidgetProps, ExerciseWidgetProps, HabitsWidgetProps, WidgetSnapshotPayload } from './types';
 
 type AnyWidget<P> = {
   updateSnapshot: (p: P) => void;
@@ -38,8 +40,10 @@ function push<P extends object>(widget: AnyWidget<P>, props: P, atMidnight: P) {
   }
 }
 
-/** Keeps the three home-screen widgets in sync with today's data. Mount once, inside the signed-in app. */
+/** Keeps native and Scriptable home-screen widgets in sync with today's data. Mount once, inside the signed-in app. */
 export function useWidgetSync() {
+  const { session } = useAuth();
+  const userId = session?.user.id;
   const today = todayKey();
   const profile = useProfile().data;
   const bodyweight = useBodyweight();
@@ -57,8 +61,8 @@ export function useWidgetSync() {
     [workouts, today]
   );
 
-  useEffect(() => {
-    if (!profile || !meals || !dailyEaten) return;
+  const caloriesSnap = useMemo(() => {
+    if (!profile || !meals || !dailyEaten) return null;
     const sum = (k: 'calories' | 'protein' | 'carbs' | 'fat') => meals.reduce((s, m) => s + m[k], 0);
     // Today's leftovers (or overshoot) roll into tomorrow's goal, so tomorrow's starts from how today went.
     const eaten = new Map(dailyEaten).set(today, sum('calories'));
@@ -71,19 +75,18 @@ export function useWidgetSync() {
       eaten: 0, burned: 0, goal: baseOn(today), protein: 0, carbs: 0, fat: 0,
       proteinGoal: profile.protein_goal, carbsGoal: profile.carbs_goal, fatGoal: profile.fat_goal,
     };
-    push(
-      CaloriesWidget as AnyWidget<CaloriesWidgetProps>,
-      {
+    return {
+      today: {
         ...base,
         goal: goalOn(today),
         eaten: sum('calories'), burned: burnedToday, protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat'),
       },
-      { ...base, goal: goalOn(tomorrow) }
-    );
+      tomorrow: { ...base, goal: goalOn(tomorrow) },
+    };
   }, [profile, meals, dailyEaten, burnedToday, today, habitData.habits, habitData.pauses]);
 
-  useEffect(() => {
-    if (!profile || !workouts || !exercises) return;
+  const exerciseSnap = useMemo(() => {
+    if (!profile || !workouts || !exercises) return null;
     const ranked = exercises
       .map((ex) => ({ ex, logs: workouts.filter((w) => w.exercise_id === ex.id) }))
       .filter((r) => r.logs.length > 0)
@@ -101,15 +104,14 @@ export function useWidgetSync() {
       rankEmoji: overall.tier.emoji,
       topExercise: top ? `${top.ex.name} · ${top.rank.title}` : '',
     };
-    push(
-      ExerciseWidget as AnyWidget<ExerciseWidgetProps>,
-      { ...base, burnedToday, sessionsToday: countSessions(workouts.filter((w) => w.log_date === today), exercises) },
-      { ...base, sessionsThisWeek: fromDateKey(addDays(today, 1)).getDay() === 0 ? 0 : base.sessionsThisWeek }
-    );
+    return {
+      today: { ...base, burnedToday, sessionsToday: countSessions(workouts.filter((w) => w.log_date === today), exercises) },
+      tomorrow: { ...base, sessionsThisWeek: fromDateKey(addDays(today, 1)).getDay() === 0 ? 0 : base.sessionsThisWeek },
+    };
   }, [profile, workouts, exercises, burnedToday, today, bodyweight]);
 
-  useEffect(() => {
-    if (!habits || !habitLogs) return;
+  const habitsSnap = useMemo(() => {
+    if (!habits || !habitLogs) return null;
     const build = (day: string): HabitsWidgetProps => {
       const items = habits
         .map((h) => {
@@ -124,6 +126,43 @@ export function useWidgetSync() {
         .sort((a, b) => Number(a.done) - Number(b.done));
       return { done: items.filter((i) => i.done).length, total: items.length, items };
     };
-    push(HabitsWidget as AnyWidget<HabitsWidgetProps>, build(today), build(addDays(today, 1)));
+    return { today: build(today), tomorrow: build(addDays(today, 1)) };
   }, [habits, habitLogs, today]);
+
+  useEffect(() => {
+    if (caloriesSnap) push(CaloriesWidget as AnyWidget<CaloriesWidgetProps>, caloriesSnap.today, caloriesSnap.tomorrow);
+  }, [caloriesSnap]);
+
+  useEffect(() => {
+    if (exerciseSnap) push(ExerciseWidget as AnyWidget<ExerciseWidgetProps>, exerciseSnap.today, exerciseSnap.tomorrow);
+  }, [exerciseSnap]);
+
+  useEffect(() => {
+    if (habitsSnap) push(HabitsWidget as AnyWidget<HabitsWidgetProps>, habitsSnap.today, habitsSnap.tomorrow);
+  }, [habitsSnap]);
+
+  // Sync the combined snapshot to Supabase so iPhone Scriptable widgets can read it via /api/widget.
+  const lastJson = useRef('');
+  useEffect(() => {
+    if (!userId || !caloriesSnap || !exerciseSnap || !habitsSnap) return;
+    const payload: WidgetSnapshotPayload = {
+      todayKey: today,
+      dayEndsAt: dayEndsAt().toISOString(),
+      today: { calories: caloriesSnap.today, exercise: exerciseSnap.today, habits: habitsSnap.today },
+      tomorrow: { calories: caloriesSnap.tomorrow, exercise: exerciseSnap.tomorrow, habits: habitsSnap.tomorrow },
+    };
+    const serialized = JSON.stringify(payload);
+    if (serialized === lastJson.current) return;
+    const timer = setTimeout(() => {
+      lastJson.current = serialized;
+      void supabase
+        .from('widget_snapshots')
+        .upsert({ user_id: userId, payload, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+        .then(({ error }) => {
+          // Silently ignore before update 006 is run; allow retry next change.
+          if (error) lastJson.current = '';
+        });
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [userId, today, caloriesSnap, exerciseSnap, habitsSnap]);
 }

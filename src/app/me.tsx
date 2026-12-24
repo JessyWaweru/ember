@@ -212,16 +212,8 @@ function MeBody({ profile }: { profile: Profile }) {
             icon="widgets"
             color={C.burn}
             title="Home-screen widgets"
-            detail="Calories, Training and Habits"
-            onPress={() =>
-              dialog(
-                'Home-screen widgets',
-                'Ember has three widgets: Calories, Training and Habits. They update whenever you log something in the app.\n\n' +
-                  'iPhone: long-press the home screen → Edit → Add Widget → Ember.\n' +
-                  'Android: long-press the home screen → Widgets → Ember.\n\n' +
-                  'Widgets need the installed app; the web app can’t have them.'
-              )
-            }
+            detail="iPhone Scriptable setup · Calories, Training and Habits"
+            onPress={() => router.push('/widgets')}
           />
           <SettingRow
             icon="download"

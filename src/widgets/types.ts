@@ -29,3 +29,17 @@ export type HabitsWidgetProps = {
   total: number;
   items: { emoji: string; name: string; done: boolean; color: string; streak: number }[];
 };
+
+export type WidgetDayBundle = {
+  calories: CaloriesWidgetProps;
+  exercise: ExerciseWidgetProps;
+  habits: HabitsWidgetProps;
+};
+
+/** Stored in Supabase `widget_snapshots.payload` for Scriptable / external widgets. */
+export type WidgetSnapshotPayload = {
+  todayKey: string;
+  dayEndsAt: string;
+  today: WidgetDayBundle;
+  tomorrow: WidgetDayBundle;
+};

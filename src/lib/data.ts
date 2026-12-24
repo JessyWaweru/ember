@@ -511,3 +511,49 @@ export function useSetHabitLog() {
     onSettled: () => qc.invalidateQueries({ queryKey: ['habit_logs'] }),
   });
 }
+
+// ───────────── widget snapshots (Scriptable) ─────────────
+
+export type WidgetSnapshotMeta = { token: string; updated_at: string };
+
+function randomUuid() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+/** Fetches (or creates) the user's private Scriptable widget token. */
+export function useWidgetSnapshot() {
+  return useQuery({
+    queryKey: ['widget_snapshot'],
+    retry: false,
+    queryFn: async () => {
+      const existing = await unwrap<WidgetSnapshotMeta | null>(
+        supabase.from('widget_snapshots').select('token, updated_at').maybeSingle()
+      );
+      if (existing) return existing;
+      return unwrap<WidgetSnapshotMeta>(
+        supabase.from('widget_snapshots').insert({}).select('token, updated_at').single()
+      );
+    },
+  });
+}
+
+/** Rotates the private widget token, immediately invalidating any previously shared URL. */
+export function useRotateWidgetToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData.session?.user.id;
+      if (!userId) throw new Error('Not signed in');
+      const token = randomUuid();
+      return unwrap<WidgetSnapshotMeta>(
+        supabase.from('widget_snapshots').update({ token }).eq('user_id', userId).select('token, updated_at').single()
+      );
+    },
+    onSuccess: (data) => qc.setQueryData(['widget_snapshot'], data),
+  });
+}

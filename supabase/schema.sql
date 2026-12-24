@@ -164,6 +164,30 @@ create table if not exists public.calorie_goal_history (
   unique (user_id, effective_from)
 );
 
+-- Synced widget snapshots for iPhone Scriptable widgets (read-only lookup by secret token).
+create table if not exists public.widget_snapshots (
+  user_id    uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  token      uuid not null unique default gen_random_uuid(),
+  payload    jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+create or replace function public.get_widget_snapshot(p_token uuid)
+returns jsonb
+language sql
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'payload', payload,
+    'updated_at', updated_at
+  )
+  from public.widget_snapshots
+  where token = p_token;
+$$;
+
+grant execute on function public.get_widget_snapshot(uuid) to anon, authenticated;
+
 -- ───────────────────────── row level security ─────────────────────────
 -- Every user can only see and change their own rows.
 alter table public.profiles     enable row level security;
@@ -176,6 +200,7 @@ alter table public.habit_logs   enable row level security;
 alter table public.habit_pauses   enable row level security;
 alter table public.habit_settings       enable row level security;
 alter table public.calorie_goal_history enable row level security;
+alter table public.widget_snapshots     enable row level security;
 
 drop policy if exists "own profile" on public.profiles;
 create policy "own profile" on public.profiles
@@ -184,7 +209,7 @@ create policy "own profile" on public.profiles
 do $$
 declare t text;
 begin
-  foreach t in array array['meals', 'weight_logs', 'exercises', 'workout_logs', 'habits', 'habit_logs', 'habit_pauses', 'habit_settings', 'calorie_goal_history'] loop
+  foreach t in array array['meals', 'weight_logs', 'exercises', 'workout_logs', 'habits', 'habit_logs', 'habit_pauses', 'habit_settings', 'calorie_goal_history', 'widget_snapshots'] loop
     execute format('drop policy if exists "own rows" on public.%I', t);
     execute format(
       'create policy "own rows" on public.%I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
