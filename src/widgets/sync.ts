@@ -3,19 +3,37 @@ import { Platform } from 'react-native';
 
 import { useAuth } from '@/lib/auth';
 import { useDailyCalories, useExercises, useMeals, useProfile, useWorkouts } from '@/lib/data';
-import { addDays, dayEndsAt, fromDateKey, todayKey } from '@/lib/dates';
-import { calorieRestDays, dayStatus, habitStats, isScheduled, logsByDate, settingsOn } from '@/lib/habits';
+import { addDays, dateRange, dayEndsAt, fromDateKey, todayKey } from '@/lib/dates';
+import {
+  calorieRestDays,
+  dayCredit,
+  dayProgress,
+  dayStatus,
+  habitStats,
+  isScheduled,
+  logsByDate,
+  perfectDayStreak,
+  settingsOn,
+} from '@/lib/habits';
 import { baseGoalOn, goalFor, rolledCarry } from '@/lib/nutrition';
 import { countSessions } from '@/lib/sessions';
 import { supabase } from '@/lib/supabase';
 import { overallRank, rankExercise } from '@/lib/tiers';
 import { useHabitData } from '@/lib/use-habit-data';
 import { useBodyweight } from '@/lib/use-ranks';
+import { describeWorkout } from '@/lib/workout-format';
 
 import CaloriesWidget from './CaloriesWidget';
 import ExerciseWidget from './ExerciseWidget';
 import HabitsWidget from './HabitsWidget';
-import type { CaloriesWidgetProps, ExerciseWidgetProps, HabitsWidgetProps, WidgetSnapshotPayload } from './types';
+import type {
+  CaloriesWidgetProps,
+  ExerciseWidgetProps,
+  Habit30DayCell,
+  Habits30WidgetProps,
+  HabitsWidgetProps,
+  WidgetSnapshotPayload,
+} from './types';
 
 type AnyWidget<P> = {
   updateSnapshot: (p: P) => void;
@@ -74,19 +92,26 @@ export function useWidgetSync() {
     const base: CaloriesWidgetProps = {
       eaten: 0, burned: 0, goal: baseOn(today), protein: 0, carbs: 0, fat: 0,
       proteinGoal: profile.protein_goal, carbsGoal: profile.carbs_goal, fatGoal: profile.fat_goal,
+      meals: [],
     };
+    const todayMeals = [...meals]
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, 10)
+      .map((m) => ({ name: m.name, calories: Math.round(m.calories), mealType: m.meal_type }));
     return {
       today: {
         ...base,
         goal: goalOn(today),
         eaten: sum('calories'), burned: burnedToday, protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat'),
+        meals: todayMeals,
       },
-      tomorrow: { ...base, goal: goalOn(tomorrow) },
+      tomorrow: { ...base, goal: goalOn(tomorrow), meals: [] },
     };
   }, [profile, meals, dailyEaten, burnedToday, today, habitData.habits, habitData.pauses]);
 
   const exerciseSnap = useMemo(() => {
     if (!profile || !workouts || !exercises) return null;
+    const exById = new Map(exercises.map((e) => [e.id, e]));
     const ranked = exercises
       .map((ex) => ({ ex, logs: workouts.filter((w) => w.exercise_id === ex.id) }))
       .filter((r) => r.logs.length > 0)
@@ -94,6 +119,17 @@ export function useWidgetSync() {
     const overall = overallRank(ranked.map((r) => r.rank));
     const top = [...ranked].sort((a, b) => b.rank.score - a.rank.score)[0];
     const weekStart = addDays(today, -fromDateKey(today).getDay());
+    const todayWorkouts = workouts.filter((w) => w.log_date === today);
+    const todayItems = todayWorkouts.slice(0, 8).map((w) => {
+      const ex = exById.get(w.exercise_id);
+      const kind = ex?.kind ?? 'strength';
+      return {
+        name: ex?.name ?? 'Workout',
+        detail: describeWorkout(kind, w),
+        calories: Math.round(w.calories_burned),
+        kind,
+      };
+    });
 
     const base: ExerciseWidgetProps = {
       burnedToday: 0,
@@ -103,30 +139,102 @@ export function useWidgetSync() {
       rankColor: overall.tier.color,
       rankEmoji: overall.tier.emoji,
       topExercise: top ? `${top.ex.name} · ${top.rank.title}` : '',
+      todayItems: [],
     };
     return {
-      today: { ...base, burnedToday, sessionsToday: countSessions(workouts.filter((w) => w.log_date === today), exercises) },
-      tomorrow: { ...base, sessionsThisWeek: fromDateKey(addDays(today, 1)).getDay() === 0 ? 0 : base.sessionsThisWeek },
+      today: { ...base, burnedToday, sessionsToday: countSessions(todayWorkouts, exercises), todayItems },
+      tomorrow: { ...base, sessionsThisWeek: fromDateKey(addDays(today, 1)).getDay() === 0 ? 0 : base.sessionsThisWeek, todayItems: [] },
     };
   }, [profile, workouts, exercises, burnedToday, today, bodyweight]);
 
   const habitsSnap = useMemo(() => {
     if (!habits || !habitLogs) return null;
-    const build = (day: string): HabitsWidgetProps => {
+    const maps = new Map(habits.map((h) => [h.id, logsByDate(h.id, habitLogs)]));
+    const perfectStreak = perfectDayStreak(habits, habitLogs);
+
+    const buildDay = (day: string): HabitsWidgetProps => {
+      let creditSum = 0;
       const items = habits
         .map((h) => {
-          const logs = logsByDate(h.id, habitLogs);
+          const logs = maps.get(h.id)!;
+          const log = logs.get(day);
           // Tomorrow (the midnight entry) has no logs yet: good habits start open, bad ones clean.
           const status =
-            day === today ? dayStatus(h, logs.get(day), day) : !isScheduled(h, day) ? 'off' : settingsOn(h, day).kind === 'bad' ? 'done' : 'open';
-          return { h, status, streak: habitStats(h, logs).current };
+            day === today ? dayStatus(h, log, day) : !isScheduled(h, day) ? 'off' : settingsOn(h, day).kind === 'bad' ? 'done' : 'open';
+          const credit = day === today ? dayCredit(h, log, status, day) : status === 'done' ? 1 : 0;
+          return { h, status, credit, streak: habitStats(h, logs).current };
         })
         .filter((x) => x.status !== 'off' && x.status !== 'skipped')
-        .map(({ h, status, streak }) => ({ emoji: h.emoji, name: h.name, color: h.color, done: status === 'done', streak }))
+        .map(({ h, status, credit, streak }) => {
+          creditSum += credit;
+          return { emoji: h.emoji, name: h.name, color: h.color, done: status === 'done', streak };
+        })
         .sort((a, b) => Number(a.done) - Number(b.done));
-      return { done: items.filter((i) => i.done).length, total: items.length, items };
+      const pct = items.length ? Math.round((creditSum / items.length) * 100) : 0;
+      return { done: items.filter((i) => i.done).length, total: items.length, pct, perfectStreak, items };
     };
-    return { today: build(today), tomorrow: build(addDays(today, 1)) };
+
+    const build30 = (endDay: string): Habits30WidgetProps => {
+      const range = dateRange(addDays(endDay, -29), endDay);
+      let creditSum = 0;
+      let totalCounted = 0;
+      let perfect30 = 0;
+      const days: (number | null)[] = range.map((k) => {
+        if (k > today) {
+          const scheduled = habits.filter((h) => isScheduled(h, k));
+          if (scheduled.length === 0) return null;
+          const badDone = scheduled.filter((h) => settingsOn(h, k).kind === 'bad').length;
+          totalCounted += scheduled.length;
+          creditSum += badDone;
+          if (badDone === scheduled.length) perfect30++;
+          return badDone / scheduled.length;
+        }
+        const p = dayProgress(habits, maps, k);
+        if (p.total === 0) return null;
+        totalCounted += p.total;
+        creditSum += p.credit;
+        if (p.done === p.total) perfect30++;
+        return p.credit / p.total;
+      });
+
+      const habitRows = habits.map((h) => {
+        const logs = maps.get(h.id)!;
+        const stats = habitStats(h, logs);
+        const cells: Habit30DayCell[] = range.map((k) => {
+          if (k > today) {
+            if (!isScheduled(h, k)) return 'off';
+            return settingsOn(h, k).kind === 'bad' ? 'done' : 'open';
+          }
+          const log = logs.get(k);
+          const s = dayStatus(h, log, k);
+          if (s === 'open' && dayCredit(h, log, s, k) > 0) return 'partial';
+          return s;
+        });
+        return {
+          emoji: h.emoji,
+          name: h.name,
+          color: h.color,
+          rate30: Math.round(stats.rate30 * 100),
+          streak: stats.current,
+          days: cells,
+        };
+      });
+
+      return {
+        rate30: totalCounted ? Math.round((creditSum / totalCounted) * 100) : 0,
+        perfect30,
+        days,
+        habits: habitRows,
+      };
+    };
+
+    const tomorrow = addDays(today, 1);
+    return {
+      today: buildDay(today),
+      tomorrow: buildDay(tomorrow),
+      today30: build30(today),
+      tomorrow30: build30(tomorrow),
+    };
   }, [habits, habitLogs, today]);
 
   useEffect(() => {
@@ -148,8 +256,18 @@ export function useWidgetSync() {
     const payload: WidgetSnapshotPayload = {
       todayKey: today,
       dayEndsAt: dayEndsAt().toISOString(),
-      today: { calories: caloriesSnap.today, exercise: exerciseSnap.today, habits: habitsSnap.today },
-      tomorrow: { calories: caloriesSnap.tomorrow, exercise: exerciseSnap.tomorrow, habits: habitsSnap.tomorrow },
+      today: {
+        calories: caloriesSnap.today,
+        exercise: exerciseSnap.today,
+        habits: habitsSnap.today,
+        habits30: habitsSnap.today30,
+      },
+      tomorrow: {
+        calories: caloriesSnap.tomorrow,
+        exercise: exerciseSnap.tomorrow,
+        habits: habitsSnap.tomorrow,
+        habits30: habitsSnap.tomorrow30,
+      },
     };
     const serialized = JSON.stringify(payload);
     if (serialized === lastJson.current) return;

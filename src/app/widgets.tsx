@@ -9,10 +9,12 @@ import { buildScriptableScript, EMBER_WEB_URL, widgetFeedUrl } from '@/lib/scrip
 import { sound } from '@/lib/sound';
 
 const MODES = [
-  { param: '(leave blank)', desc: 'All-in-one dashboard (Calories + Habits + Training)' },
-  { param: 'calories', desc: 'Calories left/over, progress bar & P/C/F macros' },
-  { param: 'habits', desc: 'Today’s habits checklist & streaks' },
-  { param: 'train', desc: 'Training rank, burned kcal & sessions' },
+  { param: 'calories', desc: 'Calories left/over, macros & what you’ve eaten today' },
+  { param: 'train', desc: 'Training rank & workouts logged today' },
+  { param: 'habits', desc: 'Habits % completed today (ring + checklist)' },
+  { param: 'habits30', desc: '30-day completion circles (GRIT style)' },
+  { param: 'habits30:Name', desc: '30-day circles for one specific habit (e.g. habits30:Cardio)' },
+  { param: '(leave blank)', desc: 'All-in-one dashboard' },
 ];
 
 async function copyText(text: string, label: string) {
