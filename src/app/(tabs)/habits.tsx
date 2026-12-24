@@ -11,7 +11,7 @@ import { WeekStrip } from '@/components/week-strip';
 import { C, Space } from '@/constants/theme';
 import { useDayEnd } from '@/lib/auth';
 import { dayEndLabel, prettyDay } from '@/lib/dates';
-import { currentPauses, dayCredit, dayStatus, isScheduled, logsByDate, perfectDayStreak, SECTIONS } from '@/lib/habits';
+import { currentPauses, dayCredit, dayStatus, isScheduled, logsByDate, pausesOn, perfectDayStreak, SECTIONS } from '@/lib/habits';
 import { useHabitData } from '@/lib/use-habit-data';
 import { useToday } from '@/lib/use-today';
 
@@ -64,7 +64,7 @@ export default function Habits() {
         }
       />
 
-      <PauseBanner pauses={currentPauses(pauses)} habits={habits} />
+      <PauseBanner pauses={date === today ? currentPauses(pauses) : pausesOn(pauses, date)} habits={habits} />
 
       <WeekStrip date={date} today={today} onChange={(d) => setPicked(d === today ? null : d)} color={C.habit} mark={(d) => ({ progress: progressOn(d) })} />
 
@@ -115,11 +115,11 @@ export default function Habits() {
       {habits.length > 0 ? (
         <>
           <Button
-            title="Take a rest day / pause habits"
+            title={date === today ? 'Take a rest day / pause habits' : `Pause habits for ${prettyDay(date)}`}
             variant="secondary"
             onPress={() =>
               pausesReady
-                ? router.push('/habit-pause')
+                ? router.push({ pathname: '/habit-pause', params: { date } })
                 : dialog('One-time setup needed', 'Run supabase/updates/001-habit-auto-and-pauses.sql in the Supabase SQL Editor, then try again.')
             }
           />

@@ -126,6 +126,10 @@ export const currentPauses = (pauses: HabitPause[]) => {
   return pauses.filter((p) => p.end_date === null || p.end_date >= today);
 };
 
+/** Pauses covering a specific day. */
+export const pausesOn = (pauses: HabitPause[], date: string) =>
+  pauses.filter((p) => p.start_date <= date && (p.end_date === null || p.end_date >= date));
+
 /** Streak milestones, GRIT-style achievements. */
 export const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365];
 

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { dialog } from '@/components/dialog';
-import { Button, Card, Chip, Field, Screen, SheetHeader, Txt } from '@/components/ui';
+import { Button, Card, Chip, Field, IconButton, Row, Screen, SheetHeader, Txt } from '@/components/ui';
 import { C, Space } from '@/constants/theme';
 import { useAddPauses, useHabits } from '@/lib/data';
 import { addDays, prettyDay, todayKey } from '@/lib/dates';
@@ -19,18 +19,21 @@ const LENGTHS = [
 ] as const;
 
 export default function HabitPause() {
-  const { habitId } = useLocalSearchParams<{ habitId?: string }>();
+  const { habitId, date } = useLocalSearchParams<{ habitId?: string; date?: string }>();
   const { data: habits = [] } = useHabits();
   const add = useAddPauses();
+  const today = todayKey();
+  const initialStart = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today;
 
   // Empty selection = every habit.
   const [picked, setPicked] = useState<string[]>(habitId ? [habitId] : []);
-  const [startsTomorrow, setStartsTomorrow] = useState(false);
+  const [start, setStart] = useState(initialStart);
   const [length, setLength] = useState<number | null>(1);
   const [reason, setReason] = useState('');
 
-  const start = startsTomorrow ? addDays(todayKey(), 1) : todayKey();
   const end = length === null ? null : addDays(start, length - 1);
+  const yesterday = addDays(today, -1);
+  const tomorrow = addDays(today, 1);
   const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
 
   async function save() {
@@ -60,9 +63,18 @@ export default function HabitPause() {
         </View>
 
         <Txt variant="caption" color={C.textDim}>Starting</Txt>
-        <View style={{ flexDirection: 'row', gap: Space.sm }}>
-          <Chip label="Today" active={!startsTomorrow} color={C.carbs} onPress={() => setStartsTomorrow(false)} />
-          <Chip label="Tomorrow" active={startsTomorrow} color={C.carbs} onPress={() => setStartsTomorrow(true)} />
+        <Row style={{ justifyContent: 'space-between' }}>
+          <IconButton icon="chevronLeft" label="Previous day" onPress={() => setStart(addDays(start, -1))} />
+          <Txt variant="heading">{prettyDay(start)}</Txt>
+          <IconButton icon="chevronRight" label="Next day" onPress={() => setStart(addDays(start, 1))} />
+        </Row>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm }}>
+          {initialStart < yesterday ? (
+            <Chip label={prettyDay(initialStart)} active={start === initialStart} color={C.carbs} onPress={() => setStart(initialStart)} />
+          ) : null}
+          <Chip label="Yesterday" active={start === yesterday} color={C.carbs} onPress={() => setStart(yesterday)} />
+          <Chip label="Today" active={start === today} color={C.carbs} onPress={() => setStart(today)} />
+          <Chip label="Tomorrow" active={start === tomorrow} color={C.carbs} onPress={() => setStart(tomorrow)} />
         </View>
 
         <Txt variant="caption" color={C.textDim}>For</Txt>
@@ -72,7 +84,7 @@ export default function HabitPause() {
           ))}
         </View>
         <Txt variant="caption" color={C.textFaint}>
-          {end ? `${prettyDay(start)} → ${prettyDay(end)}` : `${prettyDay(start)} until you resume`}
+          {end ? (end === start ? prettyDay(start) : `${prettyDay(start)} → ${prettyDay(end)}`) : `${prettyDay(start)} until you resume`}
         </Txt>
       </Card>
 

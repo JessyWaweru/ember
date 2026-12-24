@@ -364,6 +364,15 @@ export function useEndPause() {
   });
 }
 
+/** Delete a pause outright (e.g. removing a backdated past pause). */
+export function useDeletePause() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(supabase.from('habit_pauses').delete().eq('id', id)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['habit_pauses'] }),
+  });
+}
+
 /** Calories eaten per day since `start`, paged past Supabase's 1000-row limit. Feeds the calorie-cap habit. */
 export function useDailyCalories(start: string) {
   return useQuery({
